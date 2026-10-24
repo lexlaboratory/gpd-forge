@@ -188,11 +188,18 @@ public sealed class AlertStore
             .OrderByDescending(x => x.LastSeenUtc).Take(maxEvents).ToList();
     }
 
+    /// <summary>Saves the history. A save that fails keeps the alerts in memory and is retried with the
+    /// next change: from 2026-10-21 to 23 a File.Replace "Access to the path is denied" here, on the
+    /// guardian's first alert, killed the daemon at every start — and TDP and fan control with it.</summary>
     private void Persist()
     {
         var temp = filePath + ".tmp-" + Guid.NewGuid().ToString("N");
-        File.WriteAllText(temp, JsonSerializer.Serialize(events, json));
-        try { if (File.Exists(filePath)) File.Replace(temp, filePath, null); else File.Move(temp, filePath); }
+        try
+        {
+            File.WriteAllText(temp, JsonSerializer.Serialize(events, json));
+            if (File.Exists(filePath)) File.Replace(temp, filePath, null); else File.Move(temp, filePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* kept in memory */ }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch { } }
     }
 }

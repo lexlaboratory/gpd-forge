@@ -20,10 +20,16 @@ public interface IHardwareSensors : IDisposable
 
 public sealed class LhmHardwareSensors(ILogger<LhmHardwareSensors>? logger = null) : IHardwareSensors
 {
-    private readonly Computer _computer = new()
+    private readonly Computer _computer = NewComputer();
+
+    /// <summary>What the daemon opens. Not the GPU: on 2026-10-21 the service died with an
+    /// AccessViolationException inside LHM's AmdGpu.Update() — a native fault .NET cannot catch — so the
+    /// only protection is not to make the call. GPU temperature reads as null from the daemon; nothing
+    /// that controls the hardware (fan curve, guardian, TDP) depends on it.</summary>
+    public static Computer NewComputer() => new()
     {
         IsCpuEnabled = true,
-        IsGpuEnabled = true,
+        IsGpuEnabled = false,
         IsMotherboardEnabled = true,
         IsControllerEnabled = true,
     };
