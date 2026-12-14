@@ -13,8 +13,9 @@
     "windows": [
       {
         "title": "GPD Forge",
-        "width": 480,
-        "height": 620,
+        "width": 1120,
+        "height": 740,
+        "visible": false,
         "minWidth": 360,
         "minHeight": 460,
         "resizable": true,

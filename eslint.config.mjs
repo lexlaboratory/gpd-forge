@@ -8,7 +8,7 @@ export default [
     ignores: ['ui/dist/**', 'ui/node_modules/**'],
   },
   {
-    files: ['ui/src/**/*.{ts,tsx}', 'tests/e2e/{features,thermal-controls}.spec.ts'],
+    files: ['ui/src/**/*.{ts,tsx}', 'tests/e2e/{features,thermal-controls,liquid,motion,tray}.spec.ts'],
     languageOptions: {
       parser: tsParser,
       parserOptions: { ecmaVersion: 'latest', sourceType: 'module', ecmaFeatures: { jsx: true } },

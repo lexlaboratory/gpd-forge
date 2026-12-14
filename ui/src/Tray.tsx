@@ -8,6 +8,7 @@ import { CrystalIcon } from './components/CrystalIcon'
 import { MODES, reading, STALE_AFTER_MS, unsampled } from './pages/shared'
 import './tokens.css'
 import './tray.css'
+import { PowerMeter } from './PowerMeter'
 
 type Action = 'open' | 'quick' | 'quit' | 'hide'
 declare global {
@@ -120,7 +121,7 @@ function Tray() {
     <header><img src="/logo.svg" alt="" />GPD Forge<span data-band={data?.heat.band} title={data?.heat.title}>{data?.heat.label ?? status}</span></header>
     <section className="sensors">
       <div><CrystalIcon name="temp" /> CPU<strong>{reading(tele?.cpuTempC)} <small>°C</small></strong></div>
-      <div><CrystalIcon name="bolt" /> Potencia<strong>{reading(tele?.packageW, 1)} <small>W</small></strong></div>
+      <PowerMeter compact tele={tele} />
       <div><CrystalIcon name="fan" /> Ventilador<strong>{reading(tele?.fanRpm)} <small>RPM</small></strong></div>
     </section>
     <section className="tdp">
@@ -137,7 +138,7 @@ function Tray() {
         </button>)}
     </section>
     <footer>
-      <button disabled={!shell} onClick={() => window.__forgeTray?.action('open')}>Abrir</button>
+      <button disabled={!shell} onClick={() => window.__forgeTray?.action('open')}>Abrir consola</button>
       <button disabled={!shell} onClick={() => window.__forgeTray?.action('quick')}><CrystalIcon name="sliders" size={19} />Panel rápido</button>
       <button disabled={!shell} aria-describedby="service" onClick={() => window.__forgeTray?.action('quit')}>Salir</button>
       <small id="service">Al salir, el servicio sigue activo.</small>

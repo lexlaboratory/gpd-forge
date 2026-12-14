@@ -38,14 +38,14 @@
   padding: 10px 3%;
   background: radial-gradient(ellipse at 95% 75%, #22dfef47, transparent 36%), var(--glass);
 }
-.dc-hero span, .dc-glass button, .dc-label, .dc-source label, .dc-step, .dc-cap, .dc-presets {
+.dc-instruments span, .dc-glass button, .dc-label, .dc-source label, .dc-step, .dc-cap, .dc-presets {
   display: flex;
   align-items: center;
   gap: 5px;
 }
-.dc-hero span { font-size: .8rem; min-height: 22px }
-.dc-hero strong { display: block; font-size: clamp(1.3rem,6cqi,2rem); letter-spacing: -.045em }
-.dc-hero small { font-size: .58em; letter-spacing: 0 }
+.dc-instruments span { font-size: .8rem; min-height: 22px }
+.dc-instruments strong { display: block; font-size: clamp(1.3rem,6cqi,2rem); letter-spacing: -.045em }
+.dc-instruments small { font-size: .58em; letter-spacing: 0 }
 .dc-hero [data-tone=warn] strong { color: var(--warn) }
 .dc-hero [data-tone=danger] strong { color: var(--danger) }
 .dc-glass button, .dc-source select, .dc-clock {
@@ -140,7 +140,7 @@
   .dc-presets button { flex-direction: column; font-size: .75rem; padding-inline: 1px }
   .dc-row { grid-template-columns: minmax(0,1fr) auto; gap: 3px }
   .dc-adjust input { grid-row: 2; grid-column: 1/-1; height: 30px }
-  .dc-hero span svg { display: none }
+  .dc-instruments span svg { display: none }
   .dc-rotor svg { width: 46px; height: 46px }
   .dc-source { grid-template-columns: 1fr 1fr }
   .dc-source button { grid-column: 1/-1; justify-content: space-between }

@@ -16,6 +16,9 @@ import { reading, staleSeconds, unsampled, tdpInForce, tdpVerifiedNow, type Shar
 import { BatteryBudgetCard } from './SystemPage'
 import './dashboard.css'
 import './cpu-band.css'
+import { MotionHero } from '../motion/MotionHero'
+import { PowerMeter } from '../PowerMeter'
+import './cockpit.css'
 import { ThermalGuard } from './ThermalGuard'
 
 const MAX_TDP_W = 40
@@ -195,26 +198,27 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
   return (
     <div className="dc">
       <section className="dc-glass dc-hero" aria-label="Telemetría">
-        <div data-testid="stat-cpu" data-cpu-band={band} title={title}>
-          <span><CrystalIcon name="cpu" size={21} />CPU <b>{label}</b></span>
-          <strong>{reading(cpu)}<small> °C</small></strong>
+        <div className="dc-instruments">
+          <PowerMeter tele={fresh} />
+          <div className="dc-sensors">
+            <div data-testid="stat-cpu" data-cpu-band={band} title={title}>
+              <span><CrystalIcon name="cpu" size={21} />CPU <b>{label}</b></span>
+              <strong>{reading(cpu)}<small> °C</small></strong>
+            </div>
+            <div data-testid="stat-fan">
+              <span>Ventilador</span>
+              <strong>{reading(rpm)}<small> RPM</small></strong>
+            </div>
+            {fresh?.fps != null && <div className="dc-fps"><span>FPS</span><strong>{reading(fresh.fps)}</strong></div>}
+            <div className="dc-rotor" style={{ '--rotor-period': 4800 / Math.max(1000, rpm ?? 0) + 's' } as CSSProperties}>
+              <CrystalIcon name="fan" size={64} className={rpm && rpm > 0 ? 'is-spinning' : ''} />
+            </div>
+          </div>
         </div>
-        <div data-testid="stat-pkg">
-          <span><CrystalIcon name="bolt" size={21} />Potencia</span>
-          <strong>{reading(fresh?.packageW)}<small> W</small></strong>
-        </div>
-        <div data-testid="stat-fan">
-          <span>Ventilador</span>
-          <strong>{reading(rpm)}<small> RPM</small></strong>
-        </div>
-        <div className="dc-rotor" style={{ '--rotor-period': 4800 / Math.max(1000, rpm ?? 0) + 's' } as CSSProperties}>
-          <CrystalIcon name="fan" size={64} className={rpm && rpm > 0 ? 'is-spinning' : ''} />
-        </div>
+        <div className="handheld"><MotionHero profile={active} /></div>
       </section>
-      <ThermalGuard guardian={guardian} sensor={cpu != null} online={!!fresh} busy={busy}
-        limit={verified && tdpInfo?.owner === 'thermal-guardian' ? tdpInfo.observedStapmW : null}
-        protect={protect} />
       <section className="dc-glass dc-presets" aria-label="Perfiles manuales">{presets.slice(0, 4).map(profile)}</section>
+      <div className="dc-primary">
       <section className="dc-glass dc-controls" aria-label="Control manual">
         <Adjust key={active} id="tdp" label="TDP" min={5} max={MAX_TDP_W} value={tdp} disabled={locked}
           note={!fresh ? 'Sin conexión' : tdpInfo?.writing ? 'Aplicando…' : tdpInfo?.stale ? 'Lectura antigua' : tdp == null ? 'Reintentando…' : tdpInForce(tdpInfo) == null ? 'Objetivo · sin verificar' : verified ? 'Verificado' : tdpInfo?.owner === 'power-source' ? 'Por energía · sin verificar' : 'Sin verificar'}
@@ -222,6 +226,15 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
             const result = await setTdp(next)
             setWrite({ verified: result.verified, atMs: Date.now() })
           })} />
+      </section>
+      <ThermalGuard guardian={guardian} sensor={cpu != null} online={!!fresh} busy={busy}
+        limit={verified && tdpInfo?.owner === 'thermal-guardian' ? tdpInfo.observedStapmW : null}
+        protect={protect} />
+      </div>
+      <details className="dc-secondary" open>
+        <summary>Ventilación, gráficos y alimentación</summary>
+        <div className="dc-extras">
+        <section className="dc-glass dc-controls" aria-label="Gráficos y ventilador">
         <Adjust id="fan" label="Ventilador" min={16} max={100} disabled={locked || !fan?.controllable}
           note={fanNote} value={duty == null ? null : Math.max(16, Math.round(duty * 100 / 255))}
           commit={next => change(async () => showFan(await setFixedFan(Math.round(next * 255 / 100))))} />
@@ -262,6 +275,8 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
             </select>
           </label>)}
       </section>
+        </div>
+      </details>
       <details className="dc-more" open={advanced}
         onToggle={e => setAdvanced(e.currentTarget.open)}>
         <summary>Más perfiles y diagnóstico</summary>

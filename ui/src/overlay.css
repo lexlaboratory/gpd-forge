@@ -278,3 +278,35 @@ button { font: inherit; user-select: none; -webkit-tap-highlight-color: transpar
 }
 
 .qam-mode.on .crystal-icon { filter:brightness(0) invert(1) }
+
+:root[data-theme=dark] .qam {
+  --accent:#83c9ff;
+  --text:#f1f7ff;
+  --text-dim:#ccdcff;
+  --text-faint:#adbfdf;
+  background:radial-gradient(ellipse at 80% -20%,#154582,transparent 59%),linear-gradient(154deg,#0b203e,#060e23);
+  border:1px solid #92cfff52;
+  border-radius:20px;
+}
+.qam .qam-live {
+  background:linear-gradient(145deg,#74ccff38,#6996ff14);
+  border-radius:16px;
+  box-shadow:inset 0 1px 2px #ffffff50;
+}
+.qam .qam-stat + .qam-stat { border-left:1px solid #75a8df57 }
+.qam .qam-stat:nth-child(2) .qam-stat-v { color:var(--accent) }
+.qam :is(.qam-mode,.qam-action,.stepper-btn,.qam-chip) {
+  box-shadow:inset 0 1px 2px #ffffff40,0 3px 6px #03134810;
+}
+.qam :is(.qam-mode,.qam-action) {border-radius:14px}
+.qam .qam-mode.on,.qam .qam-chip.on {
+  background:linear-gradient(165deg,#146ddb,#153dbe);
+  box-shadow:inset 0 1px 4px #ffffff8a,0 3px 14px #1263ff45;
+  color:white;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .qam-mode-i {transition:transform .19s cubic-bezier(.23,1,.32,1)}
+  .qam-mode:is(.on,:focus-visible,:hover) .qam-mode-i {transform:translateY(-2px) scale(1.1)}
+  .qam-mode:active .qam-mode-i {transform:scale(.91)}
+  .qam-dot.on {box-shadow:0 0 9px var(--good)}
+}

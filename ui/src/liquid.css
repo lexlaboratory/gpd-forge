@@ -1,4 +1,4 @@
-/* Phantom Liquid ? compact window and shared glass surfaces. */
+/* Phantom — shared shell and glass surfaces. */
 :root[data-theme="light"] {
   --bg: #deeaff;
   --text: #101e45;
@@ -13,65 +13,138 @@
   --depth: 0 5px 16px #2c56aa16, inset 0 -2px 5px #628cec17, inset 0 1px 2px white;
 }
 :root[data-theme="dark"] {
-  --glass: linear-gradient(120deg,#1d2c4bea,#111b30eb);
-  --shine: #91bbfa52;
-  --depth: inset 0 1px 1px #c6e2ff15,0 6px 22px #0002;
+  --bg:#030d20;
+  --bg-elev:#0b1e38;
+  --bg-elev-2:#102949;
+  --bg-hover:#17375d;
+  --bg-sunken:#031024;
+  --text:#f4f8ff;
+  --text-dim:#c1d6f5;
+  --text-faint:#9fb9de;
+  --accent:#69bcff;
+  --accent-soft:#288dff27;
+  --good:#70efd0;
+  --border:#719fd545;
+  --border-bright:#5f8dbf;
+  --glass: linear-gradient(152deg,#153257df,#0c2241df 48%,#061731e8);
+  --shine:#91c9ff55;
+  --depth: inset 0 1px 1px #ceecff28,inset 0 -3px 9px #1566ce0e,0 6px 24px #0002;
 }
-html:has(.shell) { height:auto; min-height:100% }
-body {
-  height:auto; min-height:100%;
-  background:
-    radial-gradient(ellipse at 95% 85%,#a4ffefaa,transparent 44%),
-    radial-gradient(ellipse at 0 4%,#b3f6ef,transparent 35%),
-    linear-gradient(128deg,#c6dcff 10%,#eff4ff 39%,#b6ceff 56%,#e2e8ff 77%);
-  background-color:var(--bg);
+:root {
+  --forge-blue:linear-gradient(176deg,#2185ee -20%,#0743bd 48%,#0033a1 75%,#0065ed);
+  --forge-glow:inset 0 1px 1px #a6ebffaf,inset 0 -1px 7px #009eff,0 2px 12px #0078ff54;
+  --forge-sky:radial-gradient(ellipse at 62% 26%,#71b4ff63,transparent 54%),
+    linear-gradient(125deg,#d3e6ff,#f0f6ff 55%,#cadfff);
 }
-:root[data-theme="dark"] body { background: linear-gradient(135deg,#0f2343,#0e1425 55%,#13313d) fixed }
-#root { height:auto }
-.shell { display:block; max-width: 920px; margin:auto; padding: 0 clamp(8px,2.3vw,18px) }
-.shell .topbar { padding: 7px 4px; background:none; border:0; gap:5px; position:static; backdrop-filter:none }
-.forge-brand,.forge-charge { display:flex; align-items:center; gap:5px; font-weight:700; font-size:.86rem }
-.forge-brand { font: 850 1.15rem var(--font-display); letter-spacing:-.045em }
-.shell .topbar-right { gap:6px; font-size:.82rem; font-variant-numeric:tabular-nums }
-.shell .power-pill,.shell .conn { border:none; padding:0 3px; background:none; color:var(--text); font-weight:600 }
+:root[data-theme=dark] {
+  --forge-sky:radial-gradient(ellipse at 64% 28%,#0055a969,transparent 54%),
+    linear-gradient(132deg,#020b1b 12%,#061f44 44%,#040f22 72%);
+}
+html:has(.shell),body,#root { height:auto; min-height:100% }
+body { background-color:var(--bg); background-image:var(--forge-sky); background-attachment:fixed }
+@media (prefers-reduced-transparency:no-preference) {
+  :root[data-native] body { background:linear-gradient(130deg,var(--bg),transparent),color-mix(in srgb,var(--bg-elev) 82%,transparent) }
+}
+
+.shell { display:block; max-width:1440px; margin:auto; padding:8px clamp(8px,2vw,22px) 0 }
+.shell .topbar {
+  display:grid; grid-template-columns:1fr minmax(52%,auto) 1fr;
+  gap:clamp(8px,1.3vw,22px); padding:5px clamp(8px,1.5vw,24px);
+  border-radius:16px; position:static; backdrop-filter:none;
+  background:linear-gradient(135deg,var(--bg-elev),color-mix(in srgb,var(--bg) 80%,transparent));
+  border:1px solid var(--border); box-shadow:var(--depth);
+}
+.forge-brand { display:flex; align-items:center; gap:10px; white-space:nowrap;
+  font:800 clamp(1.07rem,1.7vw,1.45rem) var(--font-display); letter-spacing:-.04em }
+.forge-brand img { width:1.95rem; height:1.95rem }
+.shell .topbar-right { justify-content:flex-end; gap:4px; font-variant-numeric:tabular-nums }
+.shell .power-pill,.shell .conn { border:none; padding:0; background:none; color:var(--text); font-weight:600; gap:6px }
 .shell .conn-live { color:var(--good); font-size:0; gap:0 }
+.shell[data-stale] .conn-live { display:none }
 .shell .conn-offline,.shell .conn-stale { color:var(--danger) }
-.forge-tabs,#forge-more:not([hidden]) {
-  display:grid; grid-template-columns:1.4fr 1fr .84fr .9fr .7fr;
-  border-radius:18px; padding:3px; position:relative;
+.shell .forge-tabs {
+  display:grid; grid-template-columns:1fr 1fr 1.35fr 1.1fr;
+  border-inline:1px solid var(--border); padding-inline:clamp(4px,1.2vw,18px);
 }
-.forge-tabs,#forge-more,.shell :is(.card,.panel,.tile) {
-  background:var(--glass); border:1px solid var(--shine); box-shadow:var(--depth);
-}
-#forge-more:not([hidden]) { grid-template-columns: repeat(4,minmax(0,1fr)); margin-top:6px }
 .forge-tab {
-  border:1px solid transparent; display:flex; flex-direction:column; gap:1px; align-items:center;
-  justify-content:center; border-radius:14px; padding:3px 0; min-height:44px;
-  font:600 .8rem/1.2 var(--font-body); color:var(--text-dim); background:none;
-  position:relative; cursor:pointer; transition:transform 120ms var(--ease-out);
+  border:1px solid transparent; display:flex; align-items:center; justify-content:center; gap:7px;
+  border-radius:13px; padding:3px 9px; min-height:46px; min-width:0;
+  font:600 1rem/1.2 var(--font-body); color:var(--text); background:none;
+  position:relative; cursor:pointer; transition:transform var(--dur-fast) var(--ease-out),background-color var(--dur-base) ease;
 }
 .forge-tab[aria-current],.forge-tab.selected {
-  color:var(--accent); background:linear-gradient(#548dff24,#5798ff12);
-  border-color:var(--shine); box-shadow:inset 0 -2px 0 #3975ff,0 2px 6px #316dda26;
+  color:white; background:var(--forge-blue); border-color:#48aaff; box-shadow:var(--forge-glow);
 }
-.forge-tab:active { transform:scale(.96) }
-@media (hover:hover) { .forge-tab:hover { background-color:var(--accent-soft) } }
-.forge-count { position:absolute; right:3px; top:0; color:var(--danger-ink); background:var(--danger); padding:1px 4px; border-radius:9px }
+.forge-tabs:has([aria-expanded=true]) .forge-tab[aria-current] {
+  background:var(--accent-soft); color:var(--text); border-color:transparent; box-shadow:none;
+}
+.forge-tab .crystal-icon { filter:drop-shadow(0 1px 3px #157fff58) }
+:root[data-theme=dark] .forge-tab .crystal-icon,
+.forge-tab:is(.selected,[aria-current]) .crystal-icon { stroke:#a1d7ff; filter:drop-shadow(0 1px 4px #008cffaa) }
+.forge-tab:active { transform:scale(var(--press-scale)) }
+.forge-count { position:absolute; right:1px; top:-3px; color:var(--danger-ink); background:var(--danger);
+  font-size:.8rem; min-width:17px; padding:1px 4px; border-radius:9px }
+#forge-more,.shell :is(.card,.panel,.tile) {
+  background:var(--glass); border:1px solid var(--shine); box-shadow:var(--depth);
+}
+#forge-more:not([hidden]) { display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:12px; margin-top:8px; border-radius:18px; padding:14px }
+.forge-group { display:flex; flex-direction:column; gap:2px }
+.forge-group h2,.forge-context > span {
+  color:var(--text-faint); font:600 var(--text-xs) var(--font-body); margin:0; padding:0 8px 5px;
+}
+.forge-group .forge-tab { justify-content:flex-start; min-height:44px }
+.forge-group .forge-count { position:static; margin-left:auto }
+.forge-context {
+  display:flex; gap:4px; align-items:center; margin:10px auto 0; width:100%; max-width:76rem;
+  border-bottom:1px solid var(--border); flex-wrap:wrap;
+}
+.forge-context > span { padding:0 14px 0 3px; border-right:1px solid var(--border) }
+.forge-context :is(a,h1) {
+  display:grid; place-items:center; padding:0 14px; min-height:44px; margin:0; font-size:1rem;
+  text-decoration:none; color:var(--text-dim); border-radius:10px 10px 0 0;
+}
+.forge-context h1 { color:var(--text); box-shadow:inset 0 -3px var(--accent); background:linear-gradient(transparent,var(--accent-soft)) }
+@media (hover:hover) {
+  .forge-tab:not([aria-current],.selected):hover,.forge-context a:hover { background-color:var(--accent-soft) }
+}
 .forge-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
-.forge-heading { font-size:1.2rem; margin:12px 3px 0 }
-.shell .page { padding:10px 0 18px; gap:10px; outline:none }
-.shell .card,.shell .panel { border-radius:18px; padding:14px; min-width:0; overflow-wrap:anywhere }
+.shell .page { max-width:76rem; padding:12px 0 18px; gap:12px; outline:none }
+.shell :is([data-testid=page-dashboard],[data-testid=page-motion]) { max-width:none }
+.shell .card,.shell .panel { border-radius:18px; padding:16px; min-width:0; overflow-wrap:anywhere }
 .shell .card-head { flex-wrap:wrap; gap:4px 10px }
 .shell .card-hint { text-align:left }
 .shell .row { flex-wrap:wrap }
 .shell .card :is(input,select,textarea) { max-width:100% }
-@media (min-width:680px) { .forge-tab { flex-direction:row; gap:6px; font-size:.9rem } }
-@media (max-width:409px) {
-  .forge-brand { font-size:.96rem }
-  .forge-tab { font-size:.8rem; overflow-wrap:anywhere }
-  .forge-tabs { grid-template-columns:1fr 1.15fr .9fr .98fr .75fr }
+@media (max-width:899px) {
+  .shell .topbar { grid-template-columns:auto 1fr; gap:4px; padding:5px }
+  .forge-brand { padding-left:5px; font-size:1rem; gap:6px }
+  .forge-brand img { width:24px; height:24px }
+  .shell .topbar-right { padding-right:5px }
+  .shell .forge-tabs { grid-area:2/1/3/-1; border:none; padding:0 }
+  .forge-tab { font-size:var(--text-sm) }
+}
+@media (max-width:719px) {
+  #forge-more:not([hidden]) { grid-template-columns:repeat(2,minmax(0,1fr)); padding:9px; gap:8px 4px }
+  .forge-group .forge-tab { padding:2px 4px; font-size:var(--text-xs); gap:4px }
+  .forge-group .crystal-icon { width:20px }
+}
+@media (max-width:559px) {
+  .shell { padding-top:5px }
+  .shell .forge-tabs { grid-template-columns:.9fr 1fr 1.45fr 1fr }
+  .forge-tabs .forge-tab { flex-direction:column; gap:1px; font-size:.8rem; padding:2px 0 }
+  .forge-context > span { display:none }
+  .forge-context :is(a,h1) { flex:auto; padding:0 4px; font-size:var(--text-xs) }
+  .shell .card { padding:11px }
   .shell .topbar-right { gap:2px }
-  .shell .card { padding:10px }
+  .shell .power-pill { gap:4px; font-size:var(--text-2xs) }
+}
+@media (max-width:399px) {
+  .forge-brand { font-size:.86rem; padding-left:0; gap:3px }
+  .shell .topbar-right { padding-right:0 }
+  .shell .power-pill svg { display:none }
+  .forge-tabs .forge-tab { font-size:12px }
+  .forge-group .forge-tab { font-size:13px }
 }
 @media (prefers-reduced-motion:no-preference) {
   #forge-more:not([hidden]) { animation:liquid-enter 160ms var(--ease-out) }
@@ -82,15 +155,6 @@ body {
   .switch:not(:disabled):active .switch-thumb { box-shadow:0 0 0 5px #4088ff3d }
 }
 
-/* Mica is supplied by the Win11 compositor. The tint keeps text legible if it is unavailable. */
-@media (prefers-reduced-transparency: no-preference) {
-  :root[data-native][data-theme=light] body {
-    background: linear-gradient(135deg,#c5f9fac7,#e5efffd9 40%,#b8d1ffbc 68%,#c3fff2b8);
-  }
-  :root[data-native][data-theme=dark] body {
-    background: linear-gradient(135deg,#11274ce8,#0a1122e0 60%,#102e39e6);
-  }
-}
 .wizard-card,.palette {
   background: var(--glass),var(--bg);
   border: 1px solid var(--shine);

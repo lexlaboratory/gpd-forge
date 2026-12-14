@@ -1,9 +1,9 @@
 /* Glass surfaces and compact controls for the secondary views. */
 .shell .secondary-card,
 .shell .game-sheet {
-  --secondary-inset: color-mix(in srgb, var(--bg-elev) 55%, transparent);
-  --secondary-rim: color-mix(in srgb, var(--shine) 68%, var(--border-bright));
-  --secondary-action: linear-gradient(170deg, #226ceb, #073fc9 78%, #0a4bd9);
+  --secondary-inset: color-mix(in srgb, var(--bg-sunken) 42%, transparent);
+  --secondary-rim: var(--border);
+  --secondary-action: var(--forge-blue);
   gap: 12px;
 }
 
@@ -159,7 +159,7 @@
   color: white;
   border: 1px solid #4b8bff;
   background: var(--secondary-action);
-  box-shadow: inset 0 1px 1px #ffffff80, 0 2px 5px #103fab30;
+  box-shadow: var(--forge-glow);
 }
 
 .shell :is(.secondary-card, .game-sheet) .switch.on .switch-thumb {
@@ -238,4 +238,48 @@
   .secondary-card .game-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .secondary-card .game-ab { grid-template-columns: minmax(4.5rem, 1.55fr) repeat(4, minmax(0, 1fr)); }
   .secondary-card .game-ab-mode { white-space: normal; overflow-wrap: anywhere; }
+}
+
+/* Keep related controls in reading order. Wide tables and charts span the full row. */
+@media (min-width: 960px) {
+  .shell :is([data-testid=page-power], [data-testid=page-settings],
+             [data-testid=page-display], [data-testid=page-system], [data-testid=page-hardware]) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shell .page > :is(.daemon-offline, [data-testid=advisory-controls],
+    [data-testid=doctor], [data-testid=trigger-diagnostics], [data-testid=standby-panel], [data-testid=capability-report], [data-testid=not-built]),
+  .shell [data-testid=page-hardware] > :last-child,
+  .shell [data-testid=page-display] > :last-child:nth-child(odd),
+  .shell [data-testid=page-power] > :has([data-testid=preset-modes]),
+  .shell [data-testid=page-settings] > :has([data-testid=version-card]) { grid-column: 1 / -1; }
+}
+
+.shell .secondary-card .secondary-icon {
+  background: linear-gradient(140deg, var(--accent-soft), var(--secondary-inset));
+  border-color: var(--shine);
+}
+:root[data-theme=dark] .secondary-icon .crystal-icon { stroke: #92caff }
+.shell .secondary-card .tile { border-radius: 14px; padding: 11px 12px }
+.shell .secondary-card .tile-value { font-variant-numeric: tabular-nums }
+.shell .secondary-card :is(.btn, .chip-btn) { border-radius: 12px }
+.shell .secondary-card .slider input { accent-color: var(--accent) }
+.shell .secondary-card :is(summary, a.btn) { min-height: var(--tap-min); align-content: center }
+@media (prefers-reduced-motion: no-preference) {
+  .shell .secondary-card details[open] > :not(summary) { animation: liquid-enter 160ms var(--ease-out) }
+}
+
+.shell .secondary-card .game-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)) }
+.shell .secondary-card .game-card { container-type:inline-size }
+@container (max-width: 20rem) {
+  .secondary-card .game-stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+.shell [data-testid=standby-panel] .tile-value { white-space:normal; overflow-wrap:anywhere; font-size:var(--text-xl) }
+.shell .secondary-card .tile-label { text-transform:none; letter-spacing:normal }
+.shell [data-testid=tdp-status] .secondary-metrics,
+.shell .secondary-card:has([data-testid=guardian-status]) .stats { grid-template-columns:repeat(2,minmax(0,1fr)) }
+@media (min-width: 960px) {
+  .shell :is([data-testid=capability-report],[data-testid=not-built]) .rules {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 18px;
+  }
 }

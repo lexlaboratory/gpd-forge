@@ -42,6 +42,9 @@ for (const theme of ['light', 'dark']) {
     for (const value of ['70 °C', '13.4 W', '2420 RPM', '18 W']) await expect(page.locator('main')).toContainText(value)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     await page.screenshot({ path: info.outputPath('tray.png'), animations: 'disabled', omitBackground: true })
+    await page.locator('.mini-power').click()
+    await expect(page.locator('.mini-power')).toContainText('Media')
+    await expect(page.locator('.mini-power')).toContainText('13.4 W')
     await page.keyboard.press('Escape')
     await expect(page).toHaveTitle('hide')
     await page.evaluate(() => window.dispatchEvent(new Event('forge-tray-hide')))
@@ -65,7 +68,7 @@ test('tray verifies steps and mode, handles native actions', async ({ page }) =>
   await button('Turbo').click()
   await expect(button('Turbo')).toHaveAttribute('aria-pressed', 'true')
   expect(posts).toEqual([{ stapmW: 19 }, { stapmW: 18 }, { name: 'gaming' }])
-  for (const [label, action] of [['Abrir', 'open'], ['Panel rápido', 'quick'], ['Salir', 'quit']]) {
+  for (const [label, action] of [['Abrir consola', 'open'], ['Panel rápido', 'quick'], ['Salir', 'quit']]) {
     await button(label).click()
     await expect(page).toHaveTitle(action)
   }

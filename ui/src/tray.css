@@ -51,7 +51,7 @@ header span::before { content:''; background:currentColor; width:7px; height:7px
 }
 .sensors { display:grid; grid-template-columns:repeat(3,1fr); align-items:center; text-align:center }
 .sensors div { font-size:12px; color:var(--muted) }
-.sensors div + div { border-left:1px solid var(--line) }
+.sensors * + div { border-left:1px solid var(--line) }
 .sensors strong { display:block; margin-top:2px }
 strong { color:var(--ink); font:700 21px var(--font-display); letter-spacing:-.6px }
 small, [role=status] { font:600 12px var(--font-body); color:var(--muted); letter-spacing:0 }
@@ -64,11 +64,11 @@ small, [role=status] { font:600 12px var(--font-body); color:var(--muted); lette
 .profiles { grid-template-rows:22px 40px 40px }
 .profiles div { grid-column:1/-1; justify-content:space-between; padding:0 2px }
 .profiles [role=status] { color:var(--bad) }
-footer { grid-template-columns:1fr 1.8fr .85fr; grid-template-rows:39px auto; border-top:1px solid var(--line); padding-top:9px }
+footer { grid-template-columns:1.55fr 1.7fr .78fr; grid-template-rows:39px auto; border-top:1px solid var(--line); padding-top:9px }
 footer small { grid-column:1/-1; text-align:center }
 button { justify-content:center; border-radius:12px; color:inherit; font:inherit; cursor:pointer; padding:0; gap:5px }
 button[aria-pressed=true] { color:var(--blue); background:var(--active); border-color:currentColor }
-button[aria-pressed=true]::after { content:'✓'; font-size:12px }
+.profiles button[aria-pressed=true]::after { content:'✓'; font-size:12px }
 footer button:first-child { background:linear-gradient(#226add,#154baf); color:white }
 button:disabled { opacity:.64; cursor:default }
 button:enabled:hover { border-color:var(--blue); box-shadow:0 2px 8px #479bff4a }

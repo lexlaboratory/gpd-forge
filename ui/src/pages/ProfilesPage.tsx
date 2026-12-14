@@ -246,7 +246,7 @@ export function ProfilesPage() {
     <>
       <MotionAssistantImportCard />
       <SecondaryFrame icon="profiles" title="Perfiles por aplicación" hint={<Badge tone="muted">En pausa</Badge>}>
-        <p className="muted">Las reglas guardadas se conservan. Cambia el perfil desde Control manual.</p>
+        <p className="muted">Las reglas guardadas se conservan. Cambia el perfil desde Inicio.</p>
       </SecondaryFrame>
       <GpuProfileCard />
     </>

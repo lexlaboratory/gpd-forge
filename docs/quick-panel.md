@@ -8,9 +8,9 @@ La etiqueta indica el estado leído del servicio. Si interviene el guardián, lo
 
 ## Menú de bandeja de Windows
 
-Haz clic derecho sobre el icono del cliente de escritorio. **Potencia** muestra el consumo del paquete y **TDP** el límite leído. El menú permite ajustar el TDP un vatio por pulsación o seleccionar Eco, Juego eco, Equilibrado o Turbo. La temperatura y las RPM se actualizan al abrir el menú. Mientras está oculto deja de solicitar datos. Los accesos rápidos se bloquean al intervenir el guardián, perder comunicación o quedar obsoleta la lectura. Los pasos de TDP requieren una lectura verificada. El límite real también depende del servicio.
+Haz un clic izquierdo o derecho sobre el icono del cliente de escritorio. Windows usa el intervalo configurado para distinguir un clic izquierdo de dos. **Potencia** muestra el consumo del paquete con una décima de vatio. Tócala para alternar con la media desde que abriste el menú, hasta 60 segundos. **TDP** muestra el límite leído. El menú permite ajustar el TDP un vatio por pulsación o seleccionar Eco, Juego eco, Equilibrado o Turbo. La temperatura y las RPM se actualizan al abrir el menú. Mientras está oculto deja de solicitar datos. Los accesos rápidos se bloquean al intervenir el guardián, perder comunicación o quedar obsoleta la lectura. Los pasos de TDP requieren una lectura verificada. El límite real también depende del servicio.
 
-Escape y un clic fuera ocultan el menú. El clic izquierdo sobre el icono alterna la ventana principal. **Salir** cierra el cliente y deja activo el servicio. Si Windows no permite crear la ventana de bandeja, se intenta mostrar el menú nativo. La bandeja opcional del notificador de PowerShell es independiente y conserva su menú clásico.
+Escape y un clic fuera ocultan el menú. Para mostrar la ventana principal, selecciona **Abrir consola** o haz doble clic izquierdo sobre el icono. **Salir** cierra el cliente y deja activo el servicio. Si Windows no permite crear la ventana de bandeja, se intenta mostrar el menú nativo. La bandeja opcional del notificador de PowerShell es independiente y conserva su menú clásico.
 
 ## Mando
 

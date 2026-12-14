@@ -161,7 +161,7 @@ export function CommandPalette({ navigate, pages }: { navigate: (page: string) =
           <input
             ref={inputRef} className="palette-input" value={input} disabled={busy}
             data-testid="palette-input" aria-label="Comando"
-            placeholder="mode gaming · tdp 25 · panic cool · go monitor"
+            placeholder="tdp 25 · go monitor"
             onChange={(e) => setInput(e.target.value)} onKeyDown={onKeyDown}
           />
         </div>

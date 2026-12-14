@@ -49,7 +49,7 @@ const VIEWPORTS = [
 // own test, and so does Games (F1): it renders the app rules, which are shared mutable mock state
 // (every rules spec adds and removes rows), so it is shot below against a frozen ruleset instead.
 const SECTIONS = [
-  'dashboard', 'power', 'fan', 'hardware', 'display',
+  'dashboard', 'motion', 'power', 'fan', 'hardware', 'display',
   'profiles', 'sessions', 'monitor', 'system', 'settings', 'alerts',
 ] as const
 

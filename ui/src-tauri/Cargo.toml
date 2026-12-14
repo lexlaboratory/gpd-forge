@@ -14,6 +14,13 @@ tauri = { version = "2", features = ["devtools", "tray-icon", "image-png"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+  "Devices_Sensors", "Foundation",
+  "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties",
+  "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
+] }
+
 [profile.release]
 opt-level = "s"
 lto = true

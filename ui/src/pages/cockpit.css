@@ -1,0 +1,42 @@
+.dc {width:100%;gap:12px}
+.dc .dc-hero {grid-template-columns:46% 54%;padding:0;overflow:hidden;border-radius:24px;
+ background:radial-gradient(ellipse at 73% 58%,#4bc5ff6e,transparent 38%),radial-gradient(ellipse at 85% 110%,#6461ff54,transparent 55%),var(--glass)}
+.handheld {position:relative;min-width:0;height:clamp(245px,27cqi,350px)}
+.dc-instruments {padding:16px 0 16px 3cqi;min-width:0}
+.dc .dc-hero .live-meter {flex-direction:column;align-items:start;gap:0;padding:6px 12px;margin-left:-12px}
+.dc .dc-hero .live-meter strong {font-size:clamp(54px,7.6cqi,108px);font-weight:600;line-height:1.07;letter-spacing:-.065em}
+.dc .live-meter small {font-size:.43em;color:var(--hint)}
+.dc .live-meter span:first-child {font-size:15px}
+.dc .live-meter span:last-child {color:var(--hint);font-weight:600;font-size:13px}
+.dc-sensors {display:flex;align-items:center;gap:clamp(10px,2.5cqi,42px);border-top:1px solid #839eca55;margin-top:10px;padding-top:12px}
+.dc-sensors strong {font-size:clamp(21px,2.5cqi,36px)}
+.dc-sensors span {color:var(--hint)}
+.dc-rotor svg {width:clamp(35px,5cqi,68px);height:auto}
+.dc-primary,.dc-extras {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.dc-primary .dc-controls {display:grid;align-items:center}
+.dc-secondary summary {cursor:pointer;padding:8px 4px;color:var(--hint);font-size:14px}
+.dc .dc-presets button {flex-basis:0;min-height:52px;gap:8px}
+.dc-extras .dc-source {grid-template-columns:1fr 1fr;gap:8px}
+.dc-extras .dc-source button {grid-column:1/-1;justify-content:space-between}
+@container(min-width:900px) {
+ .dc-primary,.dc-extras {grid-template-columns:1.25fr 1fr}
+ .dc-primary>* {min-height:78px}
+ .dc-presets button {font-size:15px}
+ .dc-extras .dc-source {grid-template-columns:1fr;align-content:space-evenly;padding:8px 5%}
+}
+@container(max-width:735px){
+ .dc .dc-hero {grid-template-columns:minmax(0,1fr)}
+ .dc-instruments {padding:12px 5%}
+ .handheld {height:207px}
+ .dc-sensors {justify-content:space-between}
+}
+@container(max-width:460px){
+ .dc .dc-presets {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .dc .dc-presets button {flex-direction:row;gap:4px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .dc-secondary[open] .dc-extras {animation:meter-in .22s cubic-bezier(.23,1,.32,1)}
+}
+@container(max-width:1000px){ .dc-fps { display:none } }
+.dc .handheld {padding-bottom:8px}
+.dc .mv-hero {height:calc(100% - 8px)}

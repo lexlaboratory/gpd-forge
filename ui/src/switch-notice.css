@@ -1,0 +1,16 @@
+.switch-note {box-sizing:border-box;position:fixed;right:12px;bottom:12px;z-index:9999;display:flex;align-items:center;gap:10px;width:min(396px,100% - 24px);height:112px;padding:10px 8px 10px 14px;border-radius:23px;color:#c6ddff;background:radial-gradient(ellipse at 15% 115%,#007aca,#10244a 62%,#0a1530);border:1px solid #76bdff96;box-shadow:inset 0 2px 5px #b0edff44,0 10px 30px #06133366;font:14px/1.3 "Segoe UI",sans-serif;overflow:hidden}
+.switch-note.detached {inset:2px;width:calc(100% - 4px);box-shadow:inset 0 2px 5px #b0edff44}
+.switch-note svg {width:20%;filter:drop-shadow(0 5px 7px #061b6699)}
+.switch-note strong {display:block;font-size:20px;color:white;margin-bottom:6px}
+.switch-note button {background:#caf2ff;color:#0b2654;border:0;border-radius:12px;padding:5px 10px;min-height:36px;font:600 14px "Segoe UI",sans-serif;cursor:pointer}
+.switch-note>button {align-self:flex-start;margin-left:auto;background:#ffffff16;color:white;font-size:19px;min-width:36px}
+.switch-note button:hover {box-shadow:inset 0 0 0 2px #51bcff}
+@media(prefers-reduced-motion:no-preference) {
+ .switch-note {animation:notice-arrive .23s cubic-bezier(.23,1,.32,1)}
+ .switch-note svg {animation:notice-icon .29s cubic-bezier(.2,.96,.3,1.25)}
+ .switch-note::after {content:'';position:absolute;bottom:0;left:0;width:100%;height:3px;background:#6ceaff;transform-origin:left;animation:notice-time 8s linear forwards}
+ .switch-note:is(:hover,:focus-within)::after {animation:none}
+}
+@keyframes notice-time {to {transform:scaleX(0)}}
+@keyframes notice-arrive {from {opacity:0;transform:translateY(18px)}}
+@keyframes notice-icon {from {transform:rotate(-25deg) scale(.65)}}

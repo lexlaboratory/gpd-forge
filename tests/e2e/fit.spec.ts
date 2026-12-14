@@ -7,7 +7,7 @@ import { openSection } from './pages/navigation'
 // panel became 402px in a 380px window. These checks are geometric, so they hold across re-skins.
 import { test, expect, type Page } from './fixtures'
 
-const PAGES = ['dashboard', 'power', 'fan', 'hardware', 'display', 'profiles', 'games', 'monitor',
+const PAGES = ['dashboard', 'motion', 'power', 'fan', 'hardware', 'display', 'profiles', 'games', 'monitor',
   'sessions', 'system', 'settings', 'alerts'] as const
 
 async function prime(page: Page, textscale: 'normal' | 'large', density: 'pad' | 'mouse' = 'pad') {

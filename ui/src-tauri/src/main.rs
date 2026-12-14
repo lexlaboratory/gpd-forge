@@ -1,7 +1,7 @@
 // GPD Forge — Tauri 2 desktop shell entry point. GPL-3.0-or-later.
 //
 // Thin client: it hosts the web UI (../dist), which talks to the local daemon API
-// (http://127.0.0.1:8787). No hardware access lives here.
+// (http://127.0.0.1:8787). The shell also reads local motion and USB state.
 //
 // Self-heal: when the user opens the desktop shortcut the shell probes the API; if it does not
 // answer, it spawns `GpdForge.Service.dll` next to itself via the signed `dotnet.exe` host (SAC-safe),
@@ -11,19 +11,26 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::{Read, Write};
-use std::net::{TcpStream, Shutdown};
-use std::path::PathBuf;
-use std::process::Command;
+use std::net::{Shutdown, TcpStream};
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
+use std::path::PathBuf;
+use std::process::Command;
 use std::thread;
 use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::TrayIconBuilder;
 use tauri::{Manager, WindowEvent};
 
+mod desktop;
+#[cfg(windows)]
+mod input;
+mod motion;
+#[cfg(windows)]
+mod notice;
 mod quick_panel;
+mod tray_click;
 mod tray_popup;
 
 const HEALTH_HOST: &str = "127.0.0.1";
@@ -87,7 +94,11 @@ fn probe_http_health() -> bool {
 fn which_dotnet() -> Option<PathBuf> {
     let paths = std::env::var_os("PATH")?;
     for p in std::env::split_paths(&paths) {
-        let candidate = p.join(if cfg!(windows) { "dotnet.exe" } else { "dotnet" });
+        let candidate = p.join(if cfg!(windows) {
+            "dotnet.exe"
+        } else {
+            "dotnet"
+        });
         if candidate.is_file() {
             return Some(candidate);
         }
@@ -112,7 +123,12 @@ fn resolve_daemon() -> Option<(PathBuf, PathBuf)> {
     // 2) Repo dev layout: .../ui/src-tauri/target/debug/gpd-forge.exe → walk up to repo root.
     let mut p = exe_dir;
     for _ in 0..6 {
-        let candidate = p.join("core").join("bin").join("Debug").join("net9.0-windows").join("GpdForge.Service.dll");
+        let candidate = p
+            .join("core")
+            .join("bin")
+            .join("Debug")
+            .join("net9.0-windows")
+            .join("GpdForge.Service.dll");
         if candidate.is_file() {
             return Some((PathBuf::from("dotnet.exe"), candidate));
         }
@@ -148,7 +164,11 @@ fn wait_for_daemon() -> bool {
     for i in 0..MAX_ATTEMPTS {
         // Cheap TCP probe first (fast). On the last attempt, confirm with an HTTP read.
         if probe_port() {
-            return if i + 1 == MAX_ATTEMPTS { probe_http_health() } else { true };
+            return if i + 1 == MAX_ATTEMPTS {
+                probe_http_health()
+            } else {
+                true
+            };
         }
         thread::sleep(Duration::from_millis(SPAWN_SETTLE_MS));
     }
@@ -167,9 +187,18 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
+fn shown(window: &tauri::WebviewWindow) -> bool {
+    window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true)
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            motion::motion_sample,
+            #[cfg(windows)]
+            input::input_mode,
+            #[cfg(windows)]
+            notice::notice_action,
             quick_panel::close_quick_panel,
             tray_popup::tray_action
         ])
@@ -207,10 +236,16 @@ fn main() {
                         eprintln!("[forge] spawned GpdForge.Service (pid={pid}); waiting…");
                         daemon_alive = wait_for_daemon();
                         if !daemon_alive {
-                            eprintln!("[forge] daemon did not respond after {MAX_ATTEMPTS} attempts");
+                            eprintln!(
+                                "[forge] daemon did not respond after {MAX_ATTEMPTS} attempts"
+                            );
                         }
                     } else {
-                        eprintln!("[forge] could not spawn '{}' '{}'", dotnet.display(), dll.display());
+                        eprintln!(
+                            "[forge] could not spawn '{}' '{}'",
+                            dotnet.display(),
+                            dll.display()
+                        );
                     }
                 } else {
                     eprintln!("[forge] could not locate GpdForge.Service.dll next to the shell");
@@ -220,12 +255,29 @@ fn main() {
             // 2b) The tray icon. This is what makes closing-to-hide honest rather than a
             // disappearing act: there is always a visible way back, and the tooltip states the
             // thing users get wrong — that the daemon keeps working with the window closed.
-            let show = MenuItem::with_id(app, "show", "Abrir GPD Forge", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Salir de GPD Forge (el servicio sigue activo)", true, None::<&str>)?;
-            let quick = MenuItem::with_id(app, "quick", "Panel rápido · Vista + Menú", true, None::<&str>)?;
+            let show = MenuItem::with_id(app, "show", "Abrir consola", true, None::<&str>)?;
+            let quit = MenuItem::with_id(
+                app,
+                "quit",
+                "Salir de GPD Forge (el servicio sigue activo)",
+                true,
+                None::<&str>,
+            )?;
+            let quick = MenuItem::with_id(
+                app,
+                "quick",
+                "Panel rápido · Vista + Menú",
+                true,
+                None::<&str>,
+            )?;
             let menu = Menu::with_items(app, &[&show, &quick, &quit])?;
             #[cfg(windows)]
             quick_panel::listen(app.handle().clone());
+            #[cfg(windows)]
+            {
+                app.manage(input::InputMode::default());
+                input::listen(app.handle().clone());
+            }
 
             let tray = TrayIconBuilder::with_id("gpd-forge-tray")
                 .icon(app.default_window_icon().expect("bundled icon").clone())
@@ -234,6 +286,7 @@ fn main() {
             // Keep it detached and pop it up only if the webview cannot open.
             #[cfg(not(windows))]
             let tray = tray.menu(&menu);
+            let clicks = std::sync::Arc::new(tray_click::Clicks::default());
             tray.show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => show_main_window(app),
@@ -242,41 +295,20 @@ fn main() {
                     _ => {}
                 })
                 .on_tray_icon_event(move |tray, event| {
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Right,
-                        button_state: MouseButtonState::Up,
-                        position,
-                        ..
-                    } = event {
-                        if cfg!(windows) {
-                            tray_popup::show(tray.app_handle().clone(), position, menu.clone());
-                        }
-                        return;
-                    }
-                    // Left click toggles: down-then-up on the same icon is the Windows convention for
-                    // "restore me", and matching Up specifically avoids firing twice per click.
-                    if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } = event
-                    {
-                        let app = tray.app_handle();
-                        if let Some(window) = app.get_webview_window("main") {
-                            if window.is_visible().unwrap_or(false) {
-                                let _ = window.hide();
-                            } else {
-                                show_main_window(app);
-                            }
-                        }
-                    }
+                    clicks.handle(tray.app_handle(), event, &menu);
                 })
                 .build(app)?;
 
             // 3) Stamp the window title with the daemon state so App.tsx's offline banner can
             // recover instantly without waiting for the first polled /telemetry to fail.
             if let Some(window) = app.get_webview_window("main") {
-                let label = if daemon_alive { "daemon=up" } else { "daemon=down" };
+                desktop::fit_main(&window)?;
+                window.show()?;
+                let label = if daemon_alive {
+                    "daemon=up"
+                } else {
+                    "daemon=down"
+                };
                 let _ = window.set_title(&format!("GPD Forge — {label}"));
 
                 // Devtools only in debug builds (was: always-open via the dev session).

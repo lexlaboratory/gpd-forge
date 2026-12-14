@@ -138,7 +138,6 @@ export function OverlayApp() {
     }
     fg(); const gid = setInterval(fg, 5000)
     return () => { alive = false; clearInterval(id); clearInterval(bid); clearInterval(gid) }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // The fan row, the cap row and the TDP stepper follow the daemon: read at open, and again whenever a
@@ -363,12 +362,12 @@ export function OverlayApp() {
             <span className="qam-stat-k">CPU</span>
           </div>
           <div className="qam-stat">
-            <span className="qam-stat-v">{reading(tele?.packageW)}<i>W</i></span>
-            <span className="qam-stat-k">Pkg</span>
+            <span className="qam-stat-v">{reading(tele?.packageW, 1)}<i>W</i></span>
+            <span className="qam-stat-k">Consumo</span>
           </div>
           <div className="qam-stat">
             <span className="qam-stat-v">{reading(tele?.fps)}<i>fps</i></span>
-            <span className="qam-stat-k">Frame</span>
+            <span className="qam-stat-k">Juego</span>
           </div>
         </div>
       </header>

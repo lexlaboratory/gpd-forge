@@ -19,26 +19,24 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { CommandPalette } from './CommandPalette'
 import { CrystalIcon } from './components/CrystalIcon'
 import { PowerPill } from './PowerPill'
+import { MotionPage } from './motion/MotionPage'
+import { SwitchNotice } from './SwitchNotice'
 
-const NAV = [
-  { id: 'dashboard',  label: 'Control manual' },
-  { id: 'power',      label: 'Potencia' },
-  { id: 'fan',        label: 'Ventilador' },
-  // Replaces the old "Controller" entry, which was a whole top-level section of disabled sliders
-  // advertising a feature that does not exist. Hardware reports what this board can and cannot do.
-  { id: 'hardware',   label: 'Hardware' },
-  { id: 'display',    label: 'Pantalla' },
-  { id: 'profiles',   label: 'Perfiles' },
-  // F1 (2026-09-25): per-game profiles, next to the per-app rules they are stored in.
-  { id: 'games',      label: 'Juegos' },
-  { id: 'monitor',    label: 'Monitor' },
-  { id: 'sessions',   label: 'Sesiones' },
-  { id: 'system',     label: 'Sistema' },
-  { id: 'settings',   label: 'Ajustes' },
-  { id: 'alerts',     label: 'Alertas' },
-] as const
-type PageId = typeof NAV[number]['id']
-const PAGE_IDS = NAV.map((n) => n.id)
+// Preserve the established shoulder-button order, including LB from Inicio to Alertas.
+const ROUTES = {
+  dashboard: 'Inicio', power: 'Potencia', fan: 'Ventilador', hardware: 'Hardware',
+  display: 'Pantalla', profiles: 'Perfiles', games: 'Juegos', monitor: 'Monitor',
+  sessions: 'Sesiones', motion: 'Movimiento', system: 'Sistema', settings: 'Preferencias', alerts: 'Alertas',
+} as const
+type PageId = keyof typeof ROUTES
+const PAGE_IDS = Object.keys(ROUTES) as PageId[]
+const PRIMARY: PageId[] = ['dashboard', 'games', 'motion']
+const GROUPS: { title: string; pages: PageId[] }[] = [
+  { title: 'Rendimiento', pages: ['power', 'fan', 'display'] },
+  { title: 'Biblioteca', pages: ['profiles', 'sessions'] },
+  { title: 'Diagnóstico', pages: ['monitor', 'alerts'] },
+  { title: 'Equipo', pages: ['system', 'hardware', 'settings'] },
+]
 
 export function App() {
   // Hash routing: deep-linkable, browser back/forward works, and a notification or hotkey can open
@@ -74,7 +72,7 @@ export function App() {
   const [connected, setConnected] = useState(false)
   const [lastError, setLastError] = useState<string | null>(null)
   const [retryBusy, setRetryBusy] = useState(false)
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('forge-theme') as 'dark' | 'light') || 'light')
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('forge-theme') as 'dark' | 'light') || 'dark')
   const [textScale, setTextScale] = useState<'normal' | 'large'>(() => (localStorage.getItem('forge-textscale') as 'normal' | 'large') || 'normal')
   const [showWizard, setShowWizard] = useState(() => !isSetupDone())
   const [summary, setSummary] = useState<AlertSummary | null>(null)
@@ -102,7 +100,7 @@ export function App() {
     localStorage.setItem('forge-textscale', textScale)
   }, [textScale])
 
-  // Move focus into the new section on navigation. Without this the focus stays on the sidebar
+  // Move focus into the new section on navigation. Without this the focus stays on the navigation
   // button, so a screen reader announces nothing and a d-pad user has to walk back down the nav
   // every single time.
   useEffect(() => {
@@ -206,7 +204,7 @@ export function App() {
   const activeCount = live?.length ?? 0
   const [expanded, setExpanded] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
-  const primary: PageId[] = ['dashboard', 'fan', 'games', 'monitor']
+  const group = GROUPS.find(g => g.pages.includes(page))
   useEffect(() => {
     setExpanded(false)
     window.scrollTo(0, 0)
@@ -222,25 +220,39 @@ export function App() {
       window.removeEventListener(CANCEL_EVENT, close)
     }
   }, [expanded])
-  function navButton(n: typeof NAV[number]) {
-    return <button key={n.id} type="button" className="forge-tab"
-        aria-current={page === n.id ? 'page' : undefined} data-testid={`nav-${n.id}`}
-        onClick={() => { setExpanded(false); setPage(n.id) }}>
-      <CrystalIcon name={n.id} size={23} />
-      <span>{n.label}</span>
-      {n.id === 'alerts' && activeCount > 0 && <span className="forge-count">{activeCount}</span>}
+  function navButton(id: PageId) {
+    return <button key={id} type="button" className="forge-tab"
+        aria-current={page === id ? 'page' : undefined} data-testid={`nav-${id}`}
+        onClick={() => {
+          setExpanded(false)
+          if (page === id) pageRef.current?.focus()
+          else setPage(id)
+        }}>
+      <CrystalIcon name={id === 'dashboard' ? 'home' : id} size={24} />
+      <span>{ROUTES[id]}</span>
+      {id === 'alerts' && activeCount > 0 && <span className="forge-count">{activeCount}</span>}
     </button>
   }
 
   return (
     <div className="shell" lang="es" ref={shellRef} data-stale={staleS != null || noReading || undefined}>
-      <a className="skip-link" href="#main-content">Ir al contenido</a>
+      <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); pageRef.current?.focus() }}>Ir al contenido</a>
       <main className="main">
         <header className="topbar">
           <div className="forge-brand" title="GPD Win 4 · Ryzen AI 9 HX 370" data-testid="device">
             <img src="/logo.svg" width="30" height="30" alt="" aria-hidden="true" />
             GPD FORGE
           </div>
+          <nav className="forge-tabs" aria-label="Secciones">
+            {PRIMARY.map(navButton)}
+            <button type="button" className={`forge-tab ${expanded || group ? 'selected' : ''}`}
+                    ref={moreRef} aria-expanded={expanded} aria-controls="forge-more"
+                    onClick={() => setExpanded(!expanded)}>
+              <CrystalIcon name="settings" size={24} />
+              <span>Ajustes</span>
+              {activeCount > 0 && <span className="forge-count" aria-label={activeCount === 1 ? '1 alerta activa' : `${activeCount} alertas activas`}>{Math.min(activeCount, 99)}</span>}
+            </button>
+          </nav>
           <div className="topbar-right">
             <span className={`conn conn-${connLabel.toLowerCase()}`} data-testid="conn">{connected ? 'En vivo' : 'Sin conexión'}</span>
             {staleS != null && (
@@ -258,25 +270,28 @@ export function App() {
             <PowerPill tele={connected ? tele : null} />
           </div>
         </header>
-        <nav className="forge-tabs" aria-label="Secciones">
-          {NAV.filter(n => primary.includes(n.id)).map(navButton)}
-          <button type="button" className={`forge-tab ${expanded || !primary.includes(page) ? 'selected' : ''}`}
-                  ref={moreRef} aria-expanded={expanded} aria-controls="forge-more"
-                  onClick={() => setExpanded(!expanded)}>
-            <CrystalIcon name="settings" size={23} />
-            <span>Más</span>
-            {activeCount > 0 && <span className="forge-count" aria-label={activeCount === 1 ? '1 alerta activa' : `${activeCount} alertas activas`}>{Math.min(activeCount, 99)}</span>}
-          </button>
+        <nav id="forge-more" hidden={!expanded} aria-label="Ajustes">
+          {GROUPS.map(g => (
+            <div className="forge-group" key={g.title} role="group" aria-label={g.title}>
+              <h2>{g.title}</h2>
+              {g.pages.map(navButton)}
+            </div>
+          ))}
         </nav>
-        <nav id="forge-more" hidden={!expanded} aria-label="Más secciones">
-          {NAV.filter(n => !primary.includes(n.id)).map(navButton)}
-        </nav>
+        <SwitchNotice />
         {auto && <p role="alert" className="legacy-auto">El servicio anterior sigue en automático. Elige un perfil manual.</p>}
-        <h1 className={primary.includes(page) ? 'forge-sr' : 'forge-heading'}>{NAV.find(n => n.id === page)?.label}</h1>
+        {group ? (
+          <nav className="forge-context" aria-label={group.title}>
+            <span>{group.title}</span>
+            {group.pages.map(id => id === page
+              ? <h1 key={id} aria-current="page">{ROUTES[id]}</h1>
+              : <a key={id} href={`#${id}`}>{ROUTES[id]}</a>)}
+          </nav>
+        ) : <h1 className="forge-sr">{ROUTES[page]}</h1>}
         <span className="forge-sr" data-testid="active-mode">{auto ? 'Auto' : 'Manual'}: {activeMode?.label}</span>
 
         <div key={page} className="page" id="main-content" data-testid={`page-${page}`}
-             ref={pageRef} tabIndex={-1} aria-label={NAV.find((n) => n.id === page)?.label}>
+             ref={pageRef} tabIndex={-1} aria-label={ROUTES[page]}>
           {!connected && (
             <DaemonOfflineBanner
               reason={lastError}
@@ -284,11 +299,12 @@ export function App() {
               busy={retryBusy}
             />
           )}
-          {/* Scoped to the page body on purpose: the sidebar, the live telemetry header and the
+          {/* Scoped to the page body on purpose: the navigation, the live telemetry header and the
               offline banner must survive a panel blowing up, so the app degrades to "this section
               failed" instead of an empty window. */}
           <ErrorBoundary resetKey={page}>
           {page === 'dashboard'  && <DashboardPage {...shared} />}
+          {page === 'motion'     && <MotionPage profile={active} />}
           {page === 'power'      && <PowerPage />}
           {page === 'fan'        && <FanPage tele={shared.tele} />}
           {page === 'hardware'   && <HardwarePage />}

@@ -57,12 +57,12 @@ async function boxes(page: Page, ...testIds: string[]) {
 test.describe('Games page', () => {
   test.afterEach(async ({ request }) => { await removeRules(request, 'cyberpunk2077', 'cyber', 'hades2') })
 
-  test('is between Fan and Monitor in the compact toolbar', async ({ page }) => {
+  test('is between Home and Motion in the main toolbar', async ({ page }) => {
     await openGames(page)
     const order = await page.locator('.forge-tabs .forge-tab').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
     const at = order.indexOf('nav-games')
-    expect(order[at - 1]).toBe('nav-fan')
-    expect(order[at + 1]).toBe('nav-monitor')
+    expect(order[at - 1]).toBe('nav-dashboard')
+    expect(order[at + 1]).toBe('nav-motion')
     await expect(page.getByTestId('nav-games')).toHaveAttribute('aria-current', 'page')
   })
 

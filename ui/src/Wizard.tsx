@@ -109,7 +109,7 @@ export function Wizard({ onClose }: { onClose: () => void }) {
         {step === 'mode' && (
           <>
             <h2 className="card-title">Elige tu perfil inicial</h2>
-            <p className="muted">Cambia el perfil desde Control manual o al conectar y desconectar el cargador.</p>
+            <p className="muted">Cambia el perfil desde Inicio o al conectar y desconectar el cargador.</p>
             <div className="chips" data-testid="wizard-modes">
               {MODES.map((m) => (
                 <button key={m.id} type="button" className={`chip-btn ${defaultMode === m.id ? 'on' : ''}`}

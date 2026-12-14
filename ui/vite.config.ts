@@ -38,6 +38,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         overlay: resolve(__dirname, 'overlay.html'),
+        notice: resolve(__dirname, 'notice.html'),
         tray: resolve(__dirname, 'tray.html'),
       },
     },
