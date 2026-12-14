@@ -12,7 +12,7 @@ import type {
   RefreshRateInfo, NightMode, TabletModeInfo, KeyboardBacklightInfo,
   TuneGoal, TunerInfo, UpdateCheck,
   LedMode, LedInfo, ChargeLimitInfo, UndervoltInfo,
-  HealthReport, PanicResult, IncumbentsInfo, FanInfo, AlertEvent, AlertSummary,
+  HealthReport, PanicResult, IncumbentsInfo, FanInfo, FanCurve, PowerInput, AlertEvent, AlertSummary,
   DaemonHealth, DaemonVersion, GpuInfo, GpuDesired, GpuImageRequest, StandbyRestoreOutcome,
   AppRulesInfo, AppRule, ActiveGameProfile, GameSession, SessionsResponse, GamesResponse, FramesResponse, TdpInfo, RuleOverrides, AdvisorView,
   PowerPolicy, FreezeCandidates,
@@ -102,6 +102,8 @@ export const setKeyboardBacklight = () => json<KeyboardBacklightInfo>('/display/
 // --- fan mode preference + gated manual duty (core/Fan/GpdFanController.cs) ---
 export const getFan = async () => (await json<{ mode: string }>('/fan')).mode
 export const setFan = async (mode: string) => (await json<{ mode: string }>('/fan', post({ mode }))).mode
+export const setFanCurve = (curve: FanCurve) => json<FanInfo>('/fan', post({ mode: 'Custom', curve }))
+export const getPowerInput = () => json<PowerInput>('/power-input')
 export const getFanInfo = () => json<FanInfo>('/fan')
 export const setFanManualDuty = (manualDuty: number) => json<FanInfo>('/fan', post({ manualDuty }))
 export const setFixedFan = (manualDuty: number) => json<FanInfo>('/fan', post({ mode: 'Manual', manualDuty }))
@@ -207,7 +209,9 @@ export const setUndervolt = (coCount?: number, offsetMv?: number) =>
   json<UndervoltInfo>('/undervolt', post({ coCount, offsetMv }))
 
 // --- system health check / anomaly detection ---
-export const getHealthCheck = () => json<HealthReport>('/health/check')
+export const getHealthCheck = (signal?: AbortSignal) => json<HealthReport>('/health/check', { signal })
+export const getDoctor = (signal: AbortSignal) => json<import('./pages/DoctorCard').DoctorReport>('/doctor', { signal })
+export const getHardwareAudit = (signal: AbortSignal) => json<import('./pages/DoctorCard').AuditReport>('/audit?limit=25', { signal })
 
 // --- panic cool (safety) ---
 export const panicCool = () => json<PanicResult>('/panic', post())

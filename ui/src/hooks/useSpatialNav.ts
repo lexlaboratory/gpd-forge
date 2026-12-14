@@ -149,7 +149,12 @@ export function useSpatialNav(
     const edge = (i: number, down: boolean) => { const was = prev.get(i) ?? false; prev.set(i, down); return down && !was }
     const poll = () => {
       const gp = !document.hidden && document.hasFocus() && Array.from(navigator.getGamepads?.() ?? []).find(Boolean)
-      if (gp) {
+      // In diagnostics consume every pad edge, including the release after testing.
+      if (gp && root.querySelector('[data-pad-testing]')) {
+        gp.buttons.forEach((button, i) => prev.set(i, button.pressed))
+        axis.x = gp.axes[0] ?? 0
+        axis.y = gp.axes[1] ?? 0
+      } else if (gp) {
         const b = (i: number) => !!gp.buttons[i]?.pressed
         if (edge(12, b(12))) padMove('up')
         if (edge(13, b(13))) padMove('down')

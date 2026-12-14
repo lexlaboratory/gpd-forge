@@ -224,13 +224,20 @@ export interface FanStatus {
   atUtc: string | null
   mode: string | null
 }
-export interface FanInfo { mode: string; manualDuty: number; controllable: boolean; status?: FanStatus | null }
+export interface FanCurve { p40: number; p55: number; p70: number; p80: number; p85: number }
+export interface PowerInput {
+  charging: boolean | null; chargeW: number | null; remainingWh: number | null
+  dockHint: boolean | null; typeCHint: boolean | null; sampledAt: string | null
+}
+export interface FanInfo { curve?: FanCurve | null; mode: string; manualDuty: number; controllable: boolean; status?: FanStatus | null }
 
 // Full settings snapshot (mirror of GET /settings/export).
 export interface SettingsExport {
   modePresets: Record<string, Preset>
   guardian: Guardian
   fanMode: string
+  fanCurve?: FanCurve | null
+  fanManualDuty?: number
   brightness: number | null
   powerSource: PowerSourceConfig
   autoFps: AutoFps

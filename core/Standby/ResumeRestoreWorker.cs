@@ -53,7 +53,14 @@ public sealed class ResumeRestoreWorker(
                 }
 
                 var slept = _detector.Observe(_now(), unbiased.Value);
-                if (slept is not null) await RestoreAsync(slept.Value, stoppingToken);
+                if (slept is not null)
+                {
+                    try { await RestoreAsync(slept.Value, stoppingToken); }
+                    catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+                    {
+                        logger?.LogWarning(ex, "Resume restore failed. Monitoring subsequent wakes.");
+                    }
+                }
 
                 await Task.Delay(_interval, stoppingToken);
             }

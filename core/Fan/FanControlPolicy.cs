@@ -5,7 +5,7 @@ namespace GpdForge.Fan;
 public static class FanControlPolicy
 {
     private static readonly HashSet<string> ValidModes =
-        new(StringComparer.Ordinal) { "Auto", "Quiet", "Balanced", "Aggressive", "Manual" };
+        new(StringComparer.Ordinal) { "Auto", "Quiet", "Balanced", "Aggressive", "Manual", "Custom" };
 
     public static bool IsGateOpen(bool hardwareEnabled, bool fanControlEnabled) =>
         hardwareEnabled && fanControlEnabled;

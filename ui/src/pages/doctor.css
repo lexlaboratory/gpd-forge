@@ -1,0 +1,9 @@
+.doctor { display: grid; gap: 8px; font-size: var(--text-sm); overflow-wrap: anywhere; }
+.doctor summary { min-height: 42px; padding-block: 11px; cursor: pointer; font-weight: 600; }
+.doctor details { border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent); }
+.doctor section, .doctor-write { display: grid; gap: 4px; margin-block: 10px; }
+.doctor .row { flex-wrap: wrap; }
+.doctor a { color: inherit; padding-block: 8px; }
+.doctor-readings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr)); gap: 5px; margin-block: 5px; }
+.doctor-readings span { display: grid; gap: 2px; font-size: var(--text-xs); background: color-mix(in srgb, currentColor 6%, transparent); border-radius: 10px; padding: 8px; }
+.doctor-readings b { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }

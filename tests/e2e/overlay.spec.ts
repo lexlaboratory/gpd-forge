@@ -130,6 +130,8 @@ test.describe('Overlay frame pacing', () => {
     expect(served.metrics.stutters).toBe(2)
     await expect(page.getByTestId('qam-pacing-state')).toHaveText(`Tirones: ${served.metrics.stuttersPerMin}/min`)
     await expect(pacing).toHaveAttribute('data-stutters', 'true')
+    const times: number[] = served.frametimesMs
+    await expect(page.getByTestId('qam-frametime')).toHaveText((times.reduce((a, b) => a + b) / times.length).toFixed(1) + ' ms')
     await expect(page.getByTestId('qam-pacing-lows'))
       .toHaveText(`1% ${Math.round(served.metrics.fps1PctLow)} · 0.1% ${Math.round(served.metrics.fps01PctLow)} fps`)
   })

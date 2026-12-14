@@ -1,11 +1,11 @@
 // GPD Forge UI — Power page (editable per-mode TDP presets). GPL-3.0-or-later.
 import { SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useState } from 'react'
-import type { Preset, TdpInfo, Telemetry, ModeId } from '../types'
-import { getProfiles, setProfile, getTdp, getTelemetry, getMode } from '../api'
+import type { Preset, TdpInfo, Telemetry, ModeId, IncumbentsInfo, PowerInput } from '../types'
+import { getProfiles, setProfile, getTdp, getTelemetry, getMode, getIncumbents, getPowerInput } from '../api'
 import { Badge, Button, Readout, Segmented, Slider } from '../components'
 import { useToast } from '../Toast'
-import { PRESET_LABEL } from './shared'
+import { PRESET_LABEL, staleSeconds, unsampled } from './shared'
 import { TunerCard } from './DashboardPage'
 import { GpuClockCard } from './GpuClockCard'
 
@@ -24,6 +24,53 @@ const TDP_OWNER_LABEL: Record<string, string> = {
   'game-profile': 'Perfil de juego',
 }
 
+// Draft only. A conservative suggestion must never raise an existing limit or write it on its own.
+function conservative(mode: string, stored: Preset): Preset {
+  const cap: Record<string, number> = { gaming: 20, 'gaming-battery': 13, ai: 20, windows: 12, battery: 8, standby: 10 }
+  const stapmW = Math.min(stored.stapmW, cap[mode] ?? stored.stapmW)
+  const slowW = mode === 'ai' ? stapmW : Math.min(stored.slowW, stapmW + 2)
+  const fastW = mode === 'ai' ? stapmW : Math.min(stored.fastW, stapmW + 4)
+  return { stapmW, slowW, fastW, tctlC: Math.min(stored.tctlC, 90) }
+}
+
+function Supply({ tele }: { tele: Telemetry | null }) {
+  const [input, setInput] = useState<PowerInput | null>(null)
+  const [controllers, setControllers] = useState<IncumbentsInfo | null>(null)
+  useEffect(() => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function update() {
+      const [info, running] = await Promise.all([getPowerInput().catch(() => null), getIncumbents().catch(() => null)])
+      if (stopped) return
+      setInput(info)
+      setControllers(running)
+      timer = setTimeout(update, 15000)
+    }
+    void update()
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [])
+  const connected = tele?.acKnown === false ? null : tele?.acConnected
+  const drain = tele?.dischargeW
+  const minutes = connected === false && input?.remainingWh != null && drain != null && drain > 0
+    ? Math.round(input.remainingWh * 60 / drain) : null
+  const conflicts = [controllers?.motionAssistant && 'Motion Assistant', controllers?.gpdTool && 'GPD Tool'].filter(Boolean)
+  const hint = !tele ? 'Sin lectura' : connected == null ? 'Fuente desconocida' : connected ? 'Corriente externa' : 'Batería'
+  return (
+    <SecondaryFrame icon="battery" title="Alimentación y dock" testid="power-input" hint={hint}>
+      {conflicts.length > 0 && <p role="alert" data-testid="power-conflict">Cierra {conflicts.join(' y ')} para evitar que dos aplicaciones cambien la potencia.</p>}
+      <dl className="secondary-details">
+        <div><dt>Flujo de batería</dt><dd>{!tele ? 'Sin lectura' : drain != null && drain > 0 ? 'Descarga · ' + drain.toFixed(1) + ' W'
+          : connected && input?.charging ? input.chargeW == null ? 'Cargando' : 'Carga · ' + input.chargeW.toFixed(1) + ' W'
+          : connected && input?.charging === false ? 'Sin carga activa' : 'Sin lectura'}</dd></div>
+        {connected === false && <div><dt>Autonomía estimada</dt><dd data-testid="power-minutes">{minutes == null ? 'Sin lectura' : '≈ ' + minutes + ' min'}</dd></div>}
+        <div><dt>Accesorio USB-C</dt><dd>{input?.typeCHint == null ? 'Sin lectura' : input.typeCHint ? 'Detectado' : 'Sin identificar'}</dd></div>
+        <div><dt>Dock USB</dt><dd>{input?.dockHint == null ? 'Sin lectura' : input.dockHint ? 'Detectado' : 'Sin identificar'}</dd></div>
+      </dl>
+      <p className="muted">Windows identifica accesorios por nombre. El flujo de batería no indica la potencia negociada por USB-C.</p>
+    </SecondaryFrame>
+  )
+}
+
 export function PowerPage() {
   const [presets, setPresets] = useState<Record<string, Preset>>({})
   const [mode, setMode] = useState<string>('gaming')
@@ -40,9 +87,21 @@ export function PowerPage() {
   useEffect(() => {
     getProfiles().then(setPresets)
       .catch((e) => setSaveError(`No se pudieron cargar los ajustes. ${e instanceof Error ? e.message : 'Error desconocido'}`))
-    getTdp().then(setTdp).catch((e) => setTdpError(`No se pudo consultar el estado del TDP. ${e instanceof Error ? e.message : 'Error desconocido'}`))
-    getTelemetry().then(setTele).catch(() => {})
-    getMode().then(setActiveMode).catch(() => {})
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function refresh() {
+      const [limit, sample, active] = await Promise.all([
+        getTdp().catch(() => null), getTelemetry().catch(() => null), getMode().catch(() => null),
+      ])
+      if (stopped) return
+      setTdp(limit)
+      setTdpError(limit ? null : 'No se pudo consultar el estado del TDP. Reintentando…')
+      setTele(staleSeconds(sample) == null && !unsampled(sample) ? sample : null)
+      setActiveMode(active)
+      timer = setTimeout(refresh, 2500)
+    }
+    void refresh()
+    return () => { stopped = true; clearTimeout(timer) }
   }, [])
   useEffect(() => { setDraft(presets[mode] ?? null) }, [mode, presets])
   useEffect(() => { setSaved(false); setSaveError(null) }, [mode])
@@ -71,9 +130,10 @@ export function PowerPage() {
     } finally { setSaving(false) }
   }
   const desired = tdp?.intentStapmW ?? tdp?.manualStapmW ?? (activeMode ? presets[activeMode]?.stapmW : null)
-  const verification = tdp?.backend === 'stub'
+  const verification = tdp?.backend === 'stub' || tdp?.verified === false
     ? 'not verified'
-    : tdp?.verificationStatus ?? (tdp?.verified == null ? 'unknown' : tdp.verified ? 'verified' : 'not verified')
+    : tdp?.verified == null || tdp.observedStapmW == null ? 'unknown'
+    : tdp.verificationStatus ?? 'verified'
   const verifyLabel = tdp?.writing ? 'Aplicando…' : tdp?.stale ? 'Lectura anterior'
     : verification === 'verified' ? 'Verificado'
     : verification === 'mismatch' || verification === 'not verified' ? 'Sin verificar' : 'Sin lectura'
@@ -100,23 +160,29 @@ export function PowerPage() {
         {tdp?.backend === 'stub' && <p className="muted">Lectura simulada por el servicio.</p>}
         {(tdp?.error || tdpError) && <p role="alert" className="muted" data-testid="tdp-error">{tdp?.error ?? tdpError}</p>}
       </SecondaryFrame>
+      <Supply tele={tele} />
       <SecondaryFrame icon="profiles" title="Ajustes de potencia por modo" hint="Guarda los límites que usará el modo cuando se aplique.">
         <Segmented
           label="Modo que vas a editar"
           testid="preset-modes"
           value={mode}
-          onChange={setMode}
+          onChange={setMode} disabled={saving}
           options={Object.keys(presets).map((k) => ({ id: k, label: PRESET_LABEL[k] ?? k, testid: `preset-${k}` }))}
         />
         {draft ? (
           <>
+            <Button testid="preset-conservative" disabled={saving} onClick={() => {
+              setDraft(conservative(mode, presets[mode]))
+              setSaved(false)
+              setSaveError(null)
+            }}>Preparar ajuste conservador</Button>
             <div className="grid2">
-              <Slider label="STAPM sostenido" testid="p-stapm" value={draft.stapmW} min={5} max={40} unit=" W" onChange={(v) => edit('stapmW', v)} />
+              <Slider label="STAPM sostenido" testid="p-stapm" value={draft.stapmW} min={5} max={40} unit=" W" disabled={saving} onChange={(v) => edit('stapmW', v)} />
               {!isSustained && <>
-                <Slider label="Pico rápido" testid="p-fast" value={draft.fastW} min={5} max={45} unit=" W" onChange={(v) => edit('fastW', v)} />
-                <Slider label="Pico prolongado" testid="p-slow" value={draft.slowW} min={5} max={45} unit=" W" onChange={(v) => edit('slowW', v)} />
+                <Slider label="Pico rápido" testid="p-fast" value={draft.fastW} min={5} max={45} unit=" W" disabled={saving} onChange={(v) => edit('fastW', v)} />
+                <Slider label="Pico prolongado" testid="p-slow" value={draft.slowW} min={5} max={45} unit=" W" disabled={saving} onChange={(v) => edit('slowW', v)} />
               </>}
-              <Slider label="Límite térmico" testid="p-tctl" value={draft.tctlC} min={60} max={95} unit=" °C" onChange={(v) => edit('tctlC', v)} />
+              <Slider label="Límite térmico" testid="p-tctl" value={draft.tctlC} min={60} max={95} unit=" °C" disabled={saving} onChange={(v) => edit('tctlC', v)} />
             </div>
             {isSustained && <p className="muted" data-testid="preset-sustained-note">
               El modo IA usa un límite único de {draft.stapmW} W para STAPM y ambos picos.

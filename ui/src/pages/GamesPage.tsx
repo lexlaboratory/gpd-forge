@@ -11,7 +11,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ActiveGameProfile, AppRulesInfo, GameSummary, GamesResponse, ModeStats, Preset } from '../types'
 import { getAppRules, getProfiles, getSessionGames } from '../api'
 import { Badge, Unavailable, type Tone } from '../components'
-import { AUTO_PROFILES_OFF, describeOverrides, displayName, profileState, type ProfileKind } from '../gameProfile'
+import { describeOverrides, displayName, profileState, type ProfileKind } from '../gameProfile'
+import { GameCover } from './GameCover'
+import './games.css'
 import { GameProfileSheet } from './GameProfileSheet'
 import { AdvisorCard } from '../AdvisorCard'
 import { FALLBACK_MODES } from './ProfilesPage'
@@ -42,6 +44,7 @@ export function GamesPage({ active = null }: { active?: ActiveGameProfile | null
   const [failed, setFailed] = useState(false)
   const [rulesFailed, setRulesFailed] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
+  const [, refresh] = useState(0)
   const cards = useRef(new Map<string, HTMLButtonElement>())
 
   useEffect(() => {
@@ -80,6 +83,7 @@ export function GamesPage({ active = null }: { active?: ActiveGameProfile | null
       {game && rules && (
         <GameProfileSheet
           key={game.app}
+          refreshCover={() => refresh(n => n + 1)}
           game={game}
           rules={rules.rules}
           modes={rules.modes?.length ? rules.modes : FALLBACK_MODES}
@@ -105,7 +109,7 @@ export function GamesPage({ active = null }: { active?: ActiveGameProfile | null
         {/* F1 audit round 4: the cards still read "Profile" — the settings are stored — but with the
             focus worker off nothing puts them on, and the page must not let that pass unsaid. */}
         {rules && !rules.autoProfiles && (
-          <Unavailable testid="games-auto-off" reason={`Puedes editar los perfiles mientras ${AUTO_PROFILES_OFF}.`} />
+          <p className="muted" data-testid="games-auto-off">Abre un juego para editar su perfil o aplicarlo manualmente.</p>
         )}
         {!loading && !failed && !fpsAvailable && (
           <Unavailable testid="games-no-fps"
@@ -150,11 +154,12 @@ function GameCard({ game: g, rules, active, open, disabled, cardRef, onOpen }: {
   const state = STATE[kind]
   const summary = kind === 'profile' ? describeOverrides(rule!.overrides)
     : kind === 'rule' ? `Usa el modo ${PRESET_LABEL[rule!.mode] ?? rule!.mode}`
-    : 'Usa el modo de la fuente de energía'
+    : 'Conserva tus ajustes actuales'
   return (
     <button type="button" ref={cardRef} className={`game-card${open ? ' open' : ''}${kind === 'profile' ? ' has-profile' : ''}`}
             data-testid={`games-card-${g.app}`} aria-expanded={open} disabled={disabled} onClick={onOpen}>
       <span className="game-card-head">
+        <GameCover app={g.app} />
         <span className="game-name">{displayName(g.app)}</span>
         {inForce && <Badge tone="ok" testid={`games-live-${g.app}`}>Activo</Badge>}
         <Badge tone={state.tone} testid={`games-state-${g.app}`}>{state.label}</Badge>

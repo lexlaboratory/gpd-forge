@@ -1,3 +1,4 @@
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { CrystalIcon } from './components/CrystalIcon'
 import { MODES } from './pages/shared'
 // GPD Forge — Quick Access Menu (the "Home button" overlay). GPL-3.0-or-later.
@@ -43,9 +44,8 @@ const CAP_OPTIONS = CAP_TARGETS.map((t) => ({ id: String(t.v), label: t.label, t
 
 /** Close the overlay: hide the native window if we're in Tauri, else close the browser app-window. */
 function closeOverlay() {
-  const w = window as unknown as { __TAURI__?: { window?: { getCurrent: () => { hide: () => void } } } }
-  try { if (w.__TAURI__?.window) { w.__TAURI__.window.getCurrent().hide(); return } } catch { /* fall through */ }
-  window.close()
+  if (isTauri()) void invoke('close_quick_panel', { showMain: false }).catch(() => window.close())
+  else window.close()
 }
 
 /** The driver cap in force now (capInForce): the daemon's request while the agent has not carried it
@@ -302,7 +302,10 @@ export function OverlayApp() {
     }
   }
   const doRestore = async () => { try { await restoreStandby(); toast.push({ kind: 'success', message: 'Estado de reposo restaurado' }) } catch { /* ignore */ } }
-  const openFull = useCallback(() => { window.location.assign('/') }, [])
+  const openFull = useCallback(() => {
+    if (isTauri()) void invoke('close_quick_panel', { showMain: true }).catch(() => window.location.assign('/'))
+    else window.location.assign('/')
+  }, [])
   // The daemon answers GET /telemetry from its sampler's cache, so a sampler whose hardware read hangs
   // keeps serving the same numbers with a normal 200. Its age is what says so.
   // Not answering at all outranks both below: the age the daemon last reported is not what is wrong.

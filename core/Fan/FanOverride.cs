@@ -17,6 +17,7 @@ namespace GpdForge.Fan;
 public sealed class FanOverride
 {
     private readonly Lock _gate = new();
+    internal Lock Sync => _gate;
     private string? _applied;
     private string? _previous;
 

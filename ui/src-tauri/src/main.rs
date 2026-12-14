@@ -23,6 +23,8 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WindowEvent};
 
+mod quick_panel;
+
 const HEALTH_HOST: &str = "127.0.0.1";
 const HEALTH_PORT: u16 = 8787;
 const PROBE_TIMEOUT_MS: u64 = 500;
@@ -166,6 +168,7 @@ fn show_main_window(app: &tauri::AppHandle) {
 
 fn main() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![quick_panel::close_quick_panel])
         // Closing the window HIDES it to the tray instead of exiting.
         //
         // Worth being precise about why, because the obvious reason is wrong: the thing that
@@ -214,7 +217,10 @@ fn main() {
             // thing users get wrong — that the daemon keeps working with the window closed.
             let show = MenuItem::with_id(app, "show", "Abrir GPD Forge", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Cerrar ventana (el servicio sigue activo)", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &quit])?;
+            let quick = MenuItem::with_id(app, "quick", "Panel rápido · Vista + Menú", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show, &quick, &quit])?;
+            #[cfg(windows)]
+            quick_panel::listen(app.handle().clone());
 
             TrayIconBuilder::with_id("gpd-forge-tray")
                 .icon(app.default_window_icon().expect("bundled icon").clone())
@@ -225,6 +231,7 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => show_main_window(app),
+                    "quick" => quick_panel::toggle(app.clone()),
                     // Hides rather than app.exit(): the window is the only thing being closed, which
                     // is what the label promises. Exiting the process would also tear down the tray
                     // icon and leave no way back to a service that is still very much running.

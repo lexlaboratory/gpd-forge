@@ -16,12 +16,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { AppRule, AppRulesInfo, FreezeCandidate, GameSummary, ModeId, Preset, RuleFanMode, RuleOverrides } from '../types'
 import { Button, Chip, Segmented, Stepper, Toggle, Unavailable } from '../components'
-import { getFreezeCandidates } from '../api'
+import { GameCover, ChangeCover } from './GameCover'
+import { getFreezeCandidates, setMode as chooseMode, setTdp as applyLimit, setFrameCap, setGpuImage, setFan as applyFan } from '../api'
 import { Icon } from '../components/Icon'
-import { CrystalIcon } from '../components/CrystalIcon'
 import { useToast } from '../Toast'
 import { CANCEL_EVENT } from '../hooks/useSpatialNav'
-import { AUTO_PROFILES_OFF, AUTO_PROFILES_OFF_SAVED, describeOverrides, displayName, exactRule, governingRule, hasOverrides } from '../gameProfile'
+import { AUTO_PROFILES_OFF_SAVED, describeOverrides, displayName, exactRule, governingRule, hasOverrides } from '../gameProfile'
 import { removeGameProfile, saveGameProfile } from '../gameProfileSave'
 import { FAN_LABEL, PRESET_LABEL } from './shared'
 import { GameRecentSessions } from './GameRecentSessions'
@@ -88,11 +88,12 @@ interface Props {
   presets: Record<string, Preset> | null
   /** GET /app-rules `autoProfiles`: false = no focus worker, so a saved profile never applies. */
   autoProfiles?: boolean
+  refreshCover: () => void
   onSaved: (info: AppRulesInfo) => void
   onClose: () => void
 }
 
-export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = true, onSaved, onClose }: Props) {
+export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = true, refreshCover, onSaved, onClose }: Props) {
   const toast = useToast()
   const titleId = useId()
   const ref = useRef<HTMLElement>(null)
@@ -120,7 +121,7 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!freezeOn || candidates) return
+    if (!autoProfiles || !freezeOn || candidates) return
     let live = true
     getFreezeCandidates(game.app)
       .then((c) => {
@@ -131,7 +132,7 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
       })
       .catch((e: unknown) => { if (live) setCandidatesError(e instanceof Error ? e.message : 'Servicio no disponible') })
     return () => { live = false }
-  }, [freezeOn, candidates, game.app])
+  }, [autoProfiles, freezeOn, candidates, game.app])
 
   // Focus moves in on open, so the next d-pad press acts inside the editor rather than on the card
   // behind it — onto the selected mode, where editing starts, not the close button. Below 1100px the
@@ -191,6 +192,42 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
       setBusy(false)
     }
   }
+  const [result, setResult] = useState('')
+  const apply = async () => {
+    if (busy) return
+    setBusy(true)
+    const o = draft()
+    const accepted: string[] = []
+    setResult('Solicitando cambios…')
+    try {
+      if (await chooseMode(mode) !== mode) throw Error('El servicio rechazó el modo.')
+      accepted.push(PRESET_LABEL[mode] ?? mode)
+      if (o.stapmW != null) {
+        const t = await applyLimit(o.stapmW)
+        accepted.push(t.verified ? o.stapmW + ' W verificados' : 'TDP sin verificar')
+      }
+      if (o.fanMode) {
+        if (await applyFan(o.fanMode) !== o.fanMode) throw Error('Ventilador sin confirmar.')
+        accepted.push('ventilador solicitado')
+      }
+      if (o.frameCapFps != null) {
+        const c = await setFrameCap(o.frameCapFps || null)
+        if (!c.pending && !c.applied) throw Error(c.reason)
+        accepted.push(c.pending ? 'FPS pendientes' : 'FPS aplicados')
+      }
+      const { rsr, rsrSharpness, ris, risSharpness } = o.gpu ?? {}
+      if (rsr != null || ris != null) {
+        const image = await setGpuImage({ rsr, rsrSharpness, ris, risSharpness })
+        if (!image.pending && !image.applied) throw Error(image.reason)
+        accepted.push(image.pending ? 'imagen pendiente' : 'imagen aplicada')
+      }
+      setResult(accepted.join(' · '))
+    } catch (e) {
+      const partial = accepted.length ? 'Cambios parciales (' + accepted.join(' · ') + '). ' : ''
+      setResult(partial + (e instanceof Error ? e.message : 'Revisa el estado del servicio.'))
+    } finally { setBusy(false) }
+  }
+
   const save = () => {
     const o = draft()
     const saved = `Perfil de ${name} guardado. ${describeOverrides(hasOverrides(o) ? o : null)}`
@@ -208,7 +245,7 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
     <section className="card game-sheet" data-testid="game-sheet" ref={ref} aria-labelledby={titleId}>
       <div className="game-sheet-head">
         <div className="game-sheet-heading">
-          <div className="secondary-icon"><CrystalIcon name="games" size={24} /></div>
+          <GameCover app={game.app} />
           <div className="secondary-heading-body">
             <h2 className="card-title game-sheet-title" id={titleId} data-testid="game-sheet-title">{name}</h2>
           </div>
@@ -219,6 +256,7 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
         </button>
       </div>
 
+      <ChangeCover app={game.app} refresh={refreshCover} />
       {governing && governing.id !== own?.id && (
         <p className="muted" data-testid="game-sheet-inherited">
           La regla <code>{governing.match}</code> aplica el modo {PRESET_LABEL[governing.mode] ?? governing.mode}.
@@ -266,14 +304,14 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
           ]} />
       </div>
 
-      <div className="sheet-field">
+      {autoProfiles && <div className="sheet-field">
         <span className="sheet-label">Radeon</span>
         <div className="row">
           <Toggle on={antiLag} onClick={pickAntiLag} label="Anti-Lag" testid="game-antilag" />
           <Toggle on={chill} onClick={pickChill} label="Chill" testid="game-chill" />
         </div>
         <p className="muted">Al activar Anti-Lag se desactiva Chill y viceversa. Con ambos apagados, se usan los ajustes del modo.</p>
-      </div>
+      </div>}
 
       <div className="sheet-field">
         <span className="sheet-label">Imagen</span>
@@ -283,26 +321,31 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
         {ris && <SharpnessRow name="Nitidez de imagen" testid="game-ris-sharpness" value={risSharp} onChange={setRisSharp} />}
         <p className="muted">
           RSR escala los juegos a pantalla completa que usan una resolución inferior a la del panel y desactiva Radeon Boost.
-          Al salir del juego, la GPU recupera sus ajustes anteriores.
+          {autoProfiles && 'Al salir del juego, la GPU recupera sus ajustes anteriores.'}
         </p>
       </div>
 
-      <div className="sheet-field" data-testid="game-freeze">
+      {autoProfiles && <div className="sheet-field" data-testid="game-freeze">
         <Toggle on={freezeOn} onClick={() => setFreezeOn(!freezeOn)} label="Suspender aplicaciones en segundo plano al jugar" testid="game-freeze-toggle" />
         {freezeOn && <FreezeList candidates={candidates} error={candidatesError} chosen={freeze}
           onToggle={(n) => setFreeze(freeze.includes(n) ? freeze.filter((x) => x !== n) : [...freeze, n])} />}
-      </div>
+      </div>}
 
       {autoProfiles ? (
         <p className="muted game-sheet-note">
           Se aplica mientras {name} está en primer plano con el modo {PRESET_LABEL[mode] ?? mode}.
         </p>
       ) : (
-        <Unavailable testid="game-auto-off" reason={`Mientras ${AUTO_PROFILES_OFF}, ${name} usará los ajustes de su modo.`} />
+        <p className="muted" data-testid="game-auto-off">Aplicar ahora cambia el equipo sin guardar el perfil. Los ajustes se mantienen al salir del juego.
+          {(freezeOn || stored?.gpu?.antiLag != null || stored?.gpu?.chill != null) &&
+            ' Se omiten la suspensión de procesos y las excepciones de Chill y Anti-Lag.'}
+        </p>
       )}
 
+      {result && <p className="game-apply-result" role="status" data-testid="game-apply-result">{result}</p>}
       <div className="row game-sheet-actions">
-        <Button variant="accent" testid="game-save" onClick={save} disabled={busy}>{busy ? 'Guardando…' : 'Guardar perfil'}</Button>
+        {!autoProfiles && <Button testid="game-apply" onClick={apply} disabled={busy}>Aplicar ahora</Button>}
+        <Button variant="accent" testid="game-save" onClick={save} disabled={busy}>Guardar perfil</Button>
         {hasOverrides(stored) && (
           <Button variant="danger" testid="game-remove" onClick={remove} disabled={busy}>Eliminar perfil</Button>
         )}

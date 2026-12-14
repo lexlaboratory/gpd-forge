@@ -1,0 +1,12 @@
+.cooling-editor {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--secondary-rim);
+  background: var(--secondary-inset);
+  border-radius: 16px;
+  min-width: 0;
+}
+.cooling-editor svg { width: 100%; max-height: 138px; color: var(--accent); }
+.cooling-editor .row-end { flex-wrap: wrap; }
+.cooling-editor .row-end button { flex: 1 1 125px; }

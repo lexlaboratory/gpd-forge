@@ -1,10 +1,49 @@
 // GPD Forge UI — Fan page. GPL-3.0-or-later.
 import { SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useRef, useState } from 'react'
-import type { Telemetry, FanInfo } from '../types'
-import { setFan, getFanInfo, setFanManualDuty } from '../api'
+import type { Telemetry, FanInfo, FanCurve } from '../types'
+import { setFan, getFanInfo, setFanManualDuty, setFanCurve } from '../api'
 import { FAN_LABEL, reading, fractionOf } from './shared'
-import { Badge, Readout, Segmented, Slider, type Tone } from '../components'
+import { Badge, Button, Readout, Segmented, Slider, type Tone } from '../components'
+
+import './cooling.css'
+
+const curveKeys = ['p40', 'p55', 'p70', 'p80', 'p85'] as const
+const floors = [16, 29, 52, 75, 93]
+const defaults: FanCurve = { p40: 20, p55: 40, p70: 60, p80: 85, p85: 95 }
+const fanLabel = (id: string) => id === 'Custom' ? 'Curva propia' : FAN_LABEL[id] ?? id
+
+function CurveEditor({ value, pending, save }: {
+  value: FanCurve; pending: boolean; save: (curve: FanCurve) => Promise<void>
+}) {
+  const [draft, setDraft] = useState(value)
+  const points = [...curveKeys.map(k => [Number(k.slice(1)), draft[k]]), [90, 100]]
+  const positions = points.map(([temp, percent]) => [8 + (temp - 40) * 5.6, 107 - percent])
+  return (
+    <section className="cooling-editor" id="curve-editor" aria-label="Curva propia">
+      <p className="muted">El ventilador sube con la temperatura de la CPU. Al llegar a 90 °C pasa al 100 % sin esperar.</p>
+      <svg viewBox="0 0 296 124" role="img" aria-label={points.map(([t, p]) => t + ' °C al ' + p + ' %').join(', ')}>
+        <path d="M8 32H288 M8 57H288 M8 82H288 M8 107H288" stroke="var(--border)" />
+        <polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" points={positions.map(p => p.join(',')).join(' ')} />
+        {positions.map(([x, y], i) => <g key={x} fill="currentColor">
+          <circle cx={x} cy={y} r="4" />
+          <text x={x} y="121" textAnchor="middle" fontSize="11">{points[i][0]}°</text>
+        </g>)}
+      </svg>
+      {curveKeys.map((key, i) => (
+        <Slider key={key} label={key.slice(1) + ' °C'} testid={'curve-' + key} value={draft[key]} unit="%"
+          min={Math.max(floors[i], i ? draft[curveKeys[i - 1]] : 0)}
+          max={i === curveKeys.length - 1 ? 100 : draft[curveKeys[i + 1]]}
+          disabled={pending} onChange={v => setDraft({ ...draft, [key]: v })} />
+      ))}
+      <p className="muted">Los puntos solo pueden subir o mantenerse. Al enfriar, la reducción es gradual.</p>
+      <div className="row-end">
+        <Button variant="ghost" disabled={pending} onClick={() => setDraft(defaults)}>Restablecer</Button>
+        <Button variant="accent" testid="curve-save" disabled={pending} onClick={() => save(draft)}>Guardar y activar</Button>
+      </div>
+    </section>
+  )
+}
 
 export const FAN_MODES = ['Auto', 'Quiet', 'Balanced', 'Aggressive', 'Manual']
 export const FAN_GATE_CLOSED_ADVISORY =
@@ -21,6 +60,7 @@ interface ExpectedFanStatus { mode: string; requestedDuty: number | null }
 export function FanPage({ tele }: { tele: Telemetry | null }) {
   const [fan, setFanInfo] = useState<FanInfo>({ mode: 'Auto', manualDuty: 128, controllable: false })
   const [error, setError] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
   const [pending, setPending] = useState(false)
   const [draftPct, setDraftPct] = useState(rawToPct(128))
   const [expectedStatus, setExpectedStatus] = useState<ExpectedFanStatus | null>(null)
@@ -44,7 +84,7 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
         if (revision !== writeRevision.current) { timer = setTimeout(refresh, 1000); return }
         setFanInfo(next)
         setDraftPct(rawToPct(next.manualDuty))
-        setError(next.status?.error ?? null)
+        if (!editing) setError(next.status?.error ?? null)
         timer = setTimeout(refresh, 1000)
       } catch (e) {
         if (stopped) return
@@ -55,7 +95,7 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
     }
     void refresh()
     return () => { stopped = true; mounted.current = false; if (timer) clearTimeout(timer) }
-  }, [])
+  }, [editing])
 
   const startPending = (value: boolean) => { pendingRef.current = value; setPending(value) }
   const pick = async (mode: string) => {
@@ -106,6 +146,22 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
     }
   }
 
+  const saveCurve = async (curve: FanCurve) => {
+    if (pendingRef.current) return
+    writeRevision.current++
+    startPending(true)
+    setError(null)
+    try {
+      const accepted = await setFanCurve(curve)
+      if (!mounted.current) return
+      if (accepted.mode !== 'Custom' || !accepted.curve) throw new Error('El servicio no confirmó la curva.')
+      setFanInfo(accepted)
+      setExpectedStatus({ mode: 'Custom', requestedDuty: null })
+      setEditing(false)
+    } catch (e) {
+      if (mounted.current) setError('No se guardó la curva. ' + (e instanceof Error ? e.message : ''))
+    } finally { if (mounted.current) startPending(false) }
+  }
   const status = fan.status
   const statusMatchesRequest = expectedStatus == null || (
     status?.mode === expectedStatus.mode &&
@@ -143,6 +199,13 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
       ) : (
         <p className="muted">{FAN_GATE_CLOSED_ADVISORY}</p>
       )}
+      {'curve' in fan && (
+        <Button variant={fan.mode === 'Custom' ? 'accent' : 'ghost'} testid="fan-curve" aria-expanded={editing} aria-controls={editing ? "curve-editor" : undefined} disabled={pending}
+          onClick={() => setEditing(!editing)}>
+          {editing ? 'Cancelar edición' : fan.mode === 'Custom' ? 'Curva propia activa · Editar' : 'Crear o editar curva propia'}
+        </Button>
+      )}
+      {editing && <CurveEditor value={fan.curve ?? defaults} pending={pending} save={saveCurve} />}
       {error && <p role="alert" className="muted" data-testid="fan-error">{error}</p>}
       <dl className="secondary-details" data-testid="fan-status">
         <div><dt>Velocidad solicitada</dt><dd data-testid="fan-requested-duty">{pct(requestedDuty)}</dd></div>
@@ -151,7 +214,7 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
           <dt>Verificación</dt>
           <dd><Badge tone={statusMatchesRequest && status?.verified ? 'ok' : status?.verified === false ? 'warn' : 'muted'} testid="fan-verification">{verificationLabel}</Badge></dd>
         </div>
-        <div><dt>Modo informado</dt><dd>{status?.mode ? FAN_LABEL[status.mode] ?? status.mode : 'Sin lectura'}</dd></div>
+        <div><dt>Modo informado</dt><dd>{status?.mode ? fanLabel(status.mode) : 'Sin lectura'}</dd></div>
         <div><dt>Última lectura</dt><dd>{status?.atUtc ? new Date(status.atUtc).toLocaleString('es-MX') : '—'}</dd></div>
       </dl>
     </SecondaryFrame>

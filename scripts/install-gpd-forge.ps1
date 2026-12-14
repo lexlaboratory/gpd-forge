@@ -18,6 +18,8 @@
     ...\install-gpd-forge.ps1 -NoHardware     # telemetry in driverless WMI mode only
     ...\install-gpd-forge.ps1 -NoFps          # skip the PresentMon/ETW FPS probe (fps stays 0)
     ...\install-gpd-forge.ps1 -NoFanControl   # telemetry + TDP only; leave the fan to the EC
+    ...\install-gpd-forge.ps1 -EnableGpuTemperature  # isolated, read-only GPU temperature (hardware required)
+    ...\install-gpd-forge.ps1 -DisableGpuTemperature # remove that permission
     ...\install-gpd-forge.ps1 -EnableGpuProfiles  # let GPD Forge set Radeon Anti-Lag/Chill/Boost
     ...\install-gpd-forge.ps1 -EnableHotkeys      # resident global hotkeys (overlay, TDP, mode)
     ...\install-gpd-forge.ps1 -EnableHotkeys -OverlayHotkey F24   # overlay on a WinControls-mapped L4/R4/Menu
@@ -32,6 +34,11 @@ param(
     [switch]$NoHardware,
     [switch]$NoFps,
     [switch]$NoFanControl,
+    [switch]$EnableHardware,
+    [switch]$EnableFanControl,
+    [switch]$EnableFps,
+    [switch]$EnableGpuTemperature,
+    [switch]$DisableGpuTemperature,
     # Undo -Substitute: hand MotionAssistant / GPD Tool back their service, autostart and tasks.
     # Runs on its own, and automatically as part of -Uninstall.
     [switch]$Restore,
@@ -271,111 +278,25 @@ if ($Uninstall) {
 
 # --- 1) publish the service ---
 Write-Host "== 1/7  Publishing the core service ==" -ForegroundColor Cyan
-Remove-ForgeService
-# The GPU agent runs the SAME assembly as the service, so a running agent holds
-# GpdForge.Service.dll open and Windows refuses to overwrite it. dotnet publish then fails
-# quietly, the old dll stays, and the installer used to sail on and report success.
-# Stopping the service is not enough — this process is the other holder of that file.
-foreach ($proc in Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" -ErrorAction SilentlyContinue) {
-    if ($proc.CommandLine -like "*--gpu-agent*") {
-        Write-Host "  stopping the GPU agent (pid $($proc.ProcessId)) - it holds the service dll" -ForegroundColor DarkGray
-        try { Stop-Process -Id $proc.ProcessId -Force -ErrorAction Stop } catch { }
-    }
-}
-Start-Sleep -Milliseconds 700
-New-Item -ItemType Directory -Force -Path "$InstallDir\service" | Out-Null
+. "$PSScriptRoot\service-upgrade.ps1"
+if (($EnableHardware -and $NoHardware) -or ($EnableFanControl -and $NoFanControl) -or ($EnableFps -and $NoFps)) { throw 'Conflicting service switches.' }
+if ($EnableGpuTemperature -and $DisableGpuTemperature) { throw 'Conflicting GPU temperature switches.' }
+$stage = Join-Path $InstallDir ('stage-' + [guid]::NewGuid().ToString('N'))
+New-Item -Type Directory -Path $stage -Force | Out-Null
 $dll = "$InstallDir\service\GpdForge.Service.dll"
-# Stamped BEFORE publishing so "did the file change?" is answerable afterwards. A publish that
-# silently fails leaves the PREVIOUS dll in place, and a Test-Path check happily passes on it.
-# That happened on 2026-08-30: the installer reported success while the service kept running a
-# binary from an earlier install, so a crash that had already been FIXED in source kept
-# happening, and the fix looked like it had not worked. Existence is not freshness — the same
-# lesson the shell step learned separately, in the same afternoon.
-$dllBefore = if (Test-Path $dll) { (Get-Item $dll).LastWriteTimeUtc } else { [DateTime]::MinValue }
-
-dotnet publish "$RepoDir\core\GpdForge.Service.csproj" -c Release -o "$InstallDir\service" --nologo
-
-if (-not (Test-Path $dll)) { Write-Host "Publish failed (need the .NET 9 SDK)." -ForegroundColor Red; return }
-# An unchanged timestamp is not always a lock: re-running after a publish that already succeeded
-# (say, the UI step failed the first time) leaves nothing to copy, so publish rightly skips the dll.
-# What matters is that the installed dll IS this build — compare it with the compiler's output.
+$stagedDll = "$stage\GpdForge.Service.dll"
+dotnet publish "$RepoDir\core\GpdForge.Service.csproj" -c Release -o $stage --nologo
+if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $stagedDll)) { throw 'Service publish failed.' }
 $built = "$RepoDir\core\obj\Release\net9.0-windows\GpdForge.Service.dll"
-$alreadyCurrent = (Test-Path $built) -and
-    ((Get-FileHash $dll -Algorithm SHA256).Hash -eq (Get-FileHash $built -Algorithm SHA256).Hash)
-if ($alreadyCurrent -and (Get-Item $dll).LastWriteTimeUtc -le $dllBefore) {
-    Write-Host "  service dll already matches this build (publish had nothing to copy)" -ForegroundColor DarkGray
+if ((Get-FileHash -LiteralPath $built).Hash -ne (Get-FileHash -LiteralPath $stagedDll).Hash) {
+    throw 'Staged service does not match the build.'
 }
-if (-not $alreadyCurrent -and (Get-Item $dll).LastWriteTimeUtc -le $dllBefore) {
-    Write-Host "Publish did NOT replace $dll - it still dates from $dllBefore (UTC)." -ForegroundColor Red
-    Write-Host "Refusing to continue: the service would keep running the previous build while this" -ForegroundColor Red
-    Write-Host "installer reported success. Usual cause: the file is locked by a running process." -ForegroundColor Red
-    Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -like "*GpdForge.Service.dll*" } |
-        ForEach-Object { Write-Host "  still running: pid $($_.ProcessId)" -ForegroundColor Yellow }
-    return
-}
-
-# Smart App Control judges each unsigned binary individually, by content, and inconsistently: on
-# 2026-08-29 the same source produced a build it allowed at 14:39 and one it blocked at 15:19. A
-# blocked service DLL does not fail the publish - it fails `Start-Service` six steps later, with an
-# error that says nothing about the cause, and by then the previous WORKING binary is already gone.
-#
-# scripts/update-shell.ps1 has verified the shell this way since it existed; the service had no such
-# guard, and this is the failure it was missing. Because the build is deterministic, a plain retry
-# reproduces the identical hash and the identical verdict - so the retry must change the hash, which
-# -p:Deterministic=false does without touching the code or the version.
-#
-# Start-Process rather than `& dotnet ... 2>&1`: in Windows PowerShell 5.1 redirecting a native
-# executable's stderr into the pipeline wraps each line in a NativeCommandError, which this script's
-# ErrorActionPreference = 'Stop' turns into a terminating error. The probe FAILING is the signal we
-# are testing for, so it must not abort the installer.
-#
-# Only 0x800711C7 counts as blocked. A non-zero exit for any other reason still means the assembly
-# LOADED, and rebuilding over that would hide a real fault behind a pointless retry.
-#
-# The check is retried because Smart App Control's verdict on a freshly written binary is a cloud
-# lookup: the same file can be refused on the first load and accepted seconds later.
-function Test-AssemblyBlocked([string]$Path) {
-    # Absolute path, not 'dotnet': Start-Process does not resolve a bare command name through PATH
-    # the way the call operator does. Getting this wrong made the check silently pass a blocked
-    # binary, because "could not run the test" looked exactly like "the test succeeded".
-    $dotnet = (Get-Command dotnet -ErrorAction SilentlyContinue).Source
-    if (-not $dotnet) { $dotnet = Join-Path $env:ProgramFiles 'dotnet\dotnet.exe' }
-    if (-not (Test-Path $dotnet)) { throw "cannot find dotnet.exe to verify the published service" }
-
-    for ($attempt = 1; $attempt -le 3; $attempt++) {
-        $out = Join-Path $env:TEMP "gpdforge-loadtest-$([guid]::NewGuid().ToString('N')).log"
-        try {
-            $p = Start-Process -FilePath $dotnet -ArgumentList @("`"$Path`"", '--probe-standby') `
-                -NoNewWindow -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
-            if ($p.ExitCode -eq 0) { return $false }
-            $text = ''
-            foreach ($f in @($out, "$out.err")) {
-                if (Test-Path $f) { $text += (Get-Content $f -Raw -ErrorAction SilentlyContinue) }
-            }
-            if ($text -notmatch '0x800711C7') { return $false }   # loaded; failed for another reason
-        } finally {
-            Remove-Item $out, "$out.err" -Force -ErrorAction SilentlyContinue
-        }
-        # Smart App Control's verdict on a freshly written binary is a cloud lookup; the same file
-        # can be refused on the first load and accepted seconds later.
-        if ($attempt -lt 3) { Start-Sleep -Seconds 3 }
-    }
-    return $true
-}
-
-if (Test-AssemblyBlocked $dll) {
-    Write-Host "  the published service was blocked by Smart App Control; rebuilding for a new hash..." -ForegroundColor Yellow
-    dotnet publish "$RepoDir\core\GpdForge.Service.csproj" -c Release -p:Deterministic=false `
-        -o "$InstallDir\service" --nologo
-    if (Test-AssemblyBlocked $dll) {
-        Write-Host "The published service still cannot load (Smart App Control)." -ForegroundColor Red
-        Write-Host "The service is NOT installed. Signing it (docs/signing.md) is the durable fix;" -ForegroundColor Red
-        Write-Host "re-running this installer may also succeed, since each build is judged afresh." -ForegroundColor Red
-        return
-    }
-    Write-Host "  rebuilt binary loads." -ForegroundColor Green
-}
+$identity = [Diagnostics.FileVersionInfo]::GetVersionInfo($stagedDll).ProductVersion.Split('+')
+$expectedCommit = if ($identity.Length -gt 1) { $identity[1] } else { '' }
+# Test the actual build before the running service is interrupted. Do not alter blocked binaries.
+$probe = Start-Process -WindowStyle Hidden -FilePath (Get-Command dotnet).Source -ArgumentList @('"' + $stagedDll + '" --probe-standby') -PassThru
+if (!$probe.WaitForExit(30000)) { $probe.Kill(); throw 'Service startup probe timed out.' }
+if ($probe.ExitCode -ne 0) { throw 'Service startup probe failed. Check the build and signature.' }
 
 # --- 2) build the web UI and let the service serve it (wwwroot) ---
 # The bundle is origin-agnostic on purpose: ui/src/api.ts detects the Tauri shell at runtime
@@ -384,18 +305,14 @@ if (Test-AssemblyBlocked $dll) {
 Write-Host "== 2/7  Building the web UI ==" -ForegroundColor Cyan
 $env:VITE_FORGE_API = ''
 npm --prefix "$RepoDir\ui" run build --silent
-if (-not (Test-Path "$RepoDir\ui\dist\index.html")) { Write-Host "UI build failed (no dist\index.html)." -ForegroundColor Red; return }
-# wipe wwwroot first: Copy-Item -Force overwrites but never deletes, so stale bundles from every
-# previous install pile up there forever and it stops being obvious which one is live.
-if (Test-Path "$InstallDir\service\wwwroot") { Remove-Item -Recurse -Force "$InstallDir\service\wwwroot" }
-New-Item -ItemType Directory -Force -Path "$InstallDir\service\wwwroot" | Out-Null
-Copy-Item "$RepoDir\ui\dist\*" "$InstallDir\service\wwwroot\" -Recurse -Force
+if ($LASTEXITCODE -ne 0 -or !(Test-Path "$RepoDir\ui\dist\index.html")) { throw 'UI build failed.' }
+Copy-Item -LiteralPath "$RepoDir\ui\dist" -Destination "$stage\wwwroot" -Recurse
 Copy-Item "$RepoDir\ui\src-tauri\icons\icon.ico" "$InstallDir\icon.ico" -Force
 Copy-Item "$RepoDir\scripts\forge-notify.ps1" "$InstallDir\forge-notify.ps1" -Force
 # The hotkey listeners ship alongside it. Copied unconditionally so -EnableHotkeys can be turned
 # on later without another full install, and so the Startup shortcuts never point at a path
 # inside a repo checkout that may move or be deleted.
-foreach ($hs in @('overlay-hotkey.ps1', 'forge-hotkeys.ps1')) {
+foreach ($hs in @('overlay-hotkey.ps1', 'overlay-launch.ps1', 'forge-hotkeys.ps1')) {
     Copy-Item "$RepoDir\scripts\$hs" "$InstallDir\$hs" -Force
 }
 
@@ -405,15 +322,7 @@ foreach ($hs in @('overlay-hotkey.ps1', 'forge-hotkeys.ps1')) {
 # left the dashboard showing "--" for every tile. Build it, and refuse to install without it.
 Write-Host "== 3/7  Building the native desktop shell ==" -ForegroundColor Cyan
 #
-# A shell failure must NOT abort the install. Step 1 has already DELETED the service, so returning
-# here leaves the handheld with no TDP or fan control at all — which is exactly what happened on
-# 2026-08-29, when Smart App Control blocked every cargo build-script and this `return` turned a
-# cosmetic problem (no desktop window) into an unmanaged machine. The shell is a window onto the
-# daemon; it is not a prerequisite for it, and the ordering here implied otherwise.
-#
-# So: record the failure, keep going, register and start the service, and fail loudly at the END.
-# The refusal to copy a stale shell stands — that part was right, and it is why the old binary is
-# left untouched rather than overwritten with something older than the bundle it should embed.
+# The service stays live during the independent desktop build. Report a shell failure separately.
 $shellFailure = $null
 $tauriExe = "$RepoDir\ui\src-tauri\target\release\gpd-forge.exe"
 npm --prefix "$RepoDir\ui" run tauri build
@@ -468,27 +377,24 @@ if ($shellFailure) {
     Write-Host "Refusing to copy a stale shell - that is what broke telemetry on 2026-08-28." -ForegroundColor Red
     Write-Host "Continuing so the SERVICE is still installed: the web UI at $Url stays fully current." -ForegroundColor Yellow
 }
-# The shell being replaced is very often running - the previous install opened it, or it is sitting
-# in the tray. Windows keeps a lock on a running image, so Copy-Item fails; before the transcript
-# existed that failure was invisible and left the machine with no service at all.
-if (-not $shellFailure) {
-    foreach ($name in @('GPD Forge', 'gpd-forge')) {
-        Get-Process -Name $name -ErrorAction SilentlyContinue | ForEach-Object {
-            Write-Host "  stopping running shell (pid $($_.Id))" -ForegroundColor DarkGray
-            try { $_.Kill() } catch { }
-        }
-    }
-    Start-Sleep -Milliseconds 500
-    Copy-Item $tauriExe "$InstallDir\GPD Forge.exe" -Force
-}
-
 # --- 4) register the service via the signed dotnet host (SAC-safe) ---
 Write-Host "== 4/7  Registering the Windows Service ==" -ForegroundColor Cyan
 $dotnet = (Get-Command dotnet).Source
-New-Service -Name $ServiceName -BinaryPathName "`"$dotnet`" `"$dll`"" -DisplayName "GPD Forge" `
-    -Description "GPD Forge - handheld tuning daemon (local API + telemetry + web UI)." -StartupType Automatic | Out-Null
-$envLines = @("GPDFORGE_AUTO_PROFILES=1")
+$serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
+$existing = Get-CimInstance Win32_Service -Filter "Name='GPDForge'"
+$command = '"{0}" "{1}"' -f $dotnet,$dll
+if ($existing -and $existing.PathName.Trim() -ne $command) { throw 'Existing GPDForge service has a different executable path.' }
+$prior = if ($existing) { (Get-ItemProperty -LiteralPath $serviceKey -Name Environment -ErrorAction SilentlyContinue).Environment }
+if ($existing) {
+    # A maintenance install must not silently grant a previously absent hardware permission.
+    $NoHardware = $NoHardware -or (!$EnableHardware -and $prior -notcontains 'GPDFORGE_ENABLE_HARDWARE=1')
+    $NoFanControl = $NoFanControl -or (!$EnableFanControl -and $prior -notcontains 'GPDFORGE_ENABLE_FAN_CONTROL=1')
+    $NoFps = $NoFps -or (!$EnableFps -and $prior -notcontains 'GPDFORGE_ENABLE_FPS=1')
+    $EnableGpuTemperature = $EnableGpuTemperature -or ($prior -contains 'GPDFORGE_ENABLE_GPU_TEMPERATURE=1')
+}
+$envLines = @('GPDFORGE_AUTO_PROFILES=0')
 if (-not $NoHardware) { $envLines += "GPDFORGE_ENABLE_HARDWARE=1" }
+if (!$NoHardware -and $EnableGpuTemperature -and !$DisableGpuTemperature) { $envLines += 'GPDFORGE_ENABLE_GPU_TEMPERATURE=1' }
 # Fan WRITES need a SECOND opt-in on top of the hardware gate (see core/Fan/FanControlPolicy.cs):
 # commanding the wrong duty is an immediate physical risk, so it is deliberately not implied by
 # -NoHardware alone. The installer used to omit it entirely, which meant a reinstall silently
@@ -502,13 +408,72 @@ if (-not $NoFps) {
     # nothing and fps stays 0 - an optional sensor must never block the install.
     & "$RepoDir\scripts\fetch-presentmon.ps1"
     $pmSrc = "$RepoDir\vendor\presentmon\PresentMon.exe"
+    if (!(Test-Path $pmSrc) -and (Test-Path "$InstallDir\service\presentmon\PresentMon.exe")) {
+        $pmSrc = "$InstallDir\service\presentmon\PresentMon.exe"
+    }
     if (Test-Path $pmSrc) {
-        New-Item -ItemType Directory -Force -Path "$InstallDir\service\presentmon" | Out-Null
-        Copy-Item $pmSrc "$InstallDir\service\presentmon\PresentMon.exe" -Force
+        New-Item -ItemType Directory -Force -Path "$stage\presentmon" | Out-Null
+        Copy-Item $pmSrc "$stage\presentmon\PresentMon.exe" -Force
         $envLines += "GPDFORGE_ENABLE_FPS=1"
     } else {
         Write-Host "  PresentMon unavailable - FPS telemetry stays off (fps will read 0)." -ForegroundColor Yellow
     }
+}
+$envLines = @(Get-ForgeEnvironment $prior $envLines)
+$plan = Get-ForgeUpdate $InstallDir $stage
+$wasRunning = $existing -and $existing.State -eq 'Running'
+$agentCommand = $command + ' --gpu-agent'
+$agents = @(Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" | Where-Object {
+    $_.CommandLine -and $_.CommandLine.Trim() -eq $agentCommand
+})
+$environmentUpdated = $false
+$registered = $false
+try {
+    if ($existing) {
+        if ($existing.State -ne 'Stopped') { Stop-Service -Name $ServiceName }
+        (Get-Service $ServiceName).WaitForStatus('Stopped','00:00:20')
+    }
+    foreach ($agent in $agents) {
+        $current = Get-CimInstance Win32_Process -Filter "ProcessId=$($agent.ProcessId)"
+        if (!$current) { continue }
+        if ($current.CreationDate -ne $agent.CreationDate -or !$current.CommandLine -or
+            $current.CommandLine.Trim() -ne $agentCommand) { throw 'GPU agent changed during update.' }
+        $proc = Get-Process -Id $agent.ProcessId -ErrorAction SilentlyContinue
+        if ($proc) {
+            $proc.Kill()
+            if (!$proc.WaitForExit(5000)) { throw 'GPU agent did not release the service files.' }
+        }
+    }
+    Install-ForgePayload $plan
+    if (!$existing) {
+        New-Service -Name $ServiceName -BinaryPathName $command -DisplayName 'GPD Forge' -StartupType Automatic | Out-Null
+        $registered = $true
+    }
+    New-ItemProperty -Path $serviceKey -Name Environment -PropertyType MultiString -Value $envLines -Force | Out-Null
+    $environmentUpdated = $true
+    Start-Service -Name $ServiceName
+    Wait-ForgeReady $Url $expectedCommit
+    Write-Host "Service ready. Changed files backed up under $($plan.Backup)."
+} catch {
+    $problem = $_
+    if ($registered -or $existing) {
+        if ((Get-Service $ServiceName).Status -ne 'Stopped') { Stop-Service -Name $ServiceName }
+        (Get-Service $ServiceName).WaitForStatus('Stopped','00:00:20')
+    }
+    Undo-ForgePayload $plan
+    if ($registered) { Remove-ForgeService }
+    if ($existing -and $environmentUpdated) {
+        if ($prior) { New-ItemProperty -Path $serviceKey -Name Environment -PropertyType MultiString -Value ([string[]]$prior) -Force | Out-Null }
+        else { Remove-ItemProperty -LiteralPath $serviceKey -Name Environment }
+    }
+    if ($wasRunning) { Start-Service -Name $ServiceName }
+    if ($agents.Count -and !(Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" | Where-Object {
+        $_.CommandLine -and $_.CommandLine.Trim() -eq $agentCommand
+    })) {
+        $restoreArguments = '"{0}" --gpu-agent' -f $dll
+        Start-Process -WindowStyle Hidden -FilePath $dotnet -ArgumentList $restoreArguments
+    }
+    throw $problem
 }
 # ADLX is a user-mode driver API, unrelated to the MSR/EC paths, so it gets its own gate rather than
 # riding on -NoHardware: a fault here must not be able to take down power control that has been
@@ -532,8 +497,24 @@ if ($EnableGpuProfiles) {
 # and a second handle's ADLXTerminate invalidated the first one's pointers, crashing the service with
 # an access violation that no try/catch can intercept (2026-08-30).
 
-New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName" -Name Environment `
-    -PropertyType MultiString -Value $envLines -Force | Out-Null
+
+Start-Process -WindowStyle Hidden -FilePath $dotnet -ArgumentList ('"{0}" --gpu-agent' -f $dll)
+# Only replace the desktop binary after the new service passes readiness. Do not stop
+# similarly named development or portable builds outside this installation.
+if (-not $shellFailure) {
+    $desktop = Join-Path $InstallDir 'GPD Forge.exe'
+    try {
+        foreach ($current in Get-Process -Name 'GPD Forge' -ErrorAction SilentlyContinue) {
+            if ($current.Path -ne $desktop) { continue }
+            $current.Kill()
+            if (!$current.WaitForExit(5000)) { throw 'The desktop application is still in use.' }
+        }
+        Copy-Item -LiteralPath $tauriExe -Destination $desktop -Force
+    } catch {
+        $shellFailure = $_.Exception.Message
+        Write-Warning "Desktop shell could not be updated: $shellFailure"
+    }
+}
 
 # --- 5) Start Menu + session tray shortcuts (signed hosts) ---
 Write-Host "== 5/7  Creating Start Menu and tray shortcuts ==" -ForegroundColor Cyan
@@ -616,11 +597,6 @@ if ($EnableGpuProfiles) {
     Write-Host "  Session agent will start at logon (foreground app only; Radeon profiles off)." -ForegroundColor DarkGray
 }
 
-# --- 6) start the service ---
-Write-Host "== 6/7  Starting the service ==" -ForegroundColor Cyan
-Start-Service $ServiceName
-Start-Sleep -Seconds 3
-
 # --- optional: substitute MotionAssistant / GPD Tool ---
 if ($Substitute) {
     Write-Host "== 6b  Substituting MotionAssistant / GPD Tool ==" -ForegroundColor Cyan
@@ -694,15 +670,6 @@ if ($shellFailure) {
     }
     exit 1
 }
-
-# Start the agent now rather than making the user log out to see the feature work. Always, like its
-# autostart above: without it the service cannot see which app is in front.
-foreach ($p in Get-Process dotnet -ErrorAction SilentlyContinue) {
-    # A previous agent still running would hold the old assembly and post stale reports.
-    try { if ($p.CommandLine -like '*--gpu-agent*') { $p.Kill() } } catch { }
-}
-Start-Process (Get-Command dotnet).Source -ArgumentList "`"$InstallDir\service\GpdForge.Service.dll`" --gpu-agent" -WindowStyle Hidden
-Write-Host "Session agent started in this session." -ForegroundColor DarkGray
 
 Start-Process "$InstallDir\GPD Forge.exe"
 Write-Host "`nDone. GPD Forge runs as a service (autostart). Open the dashboard from the Start Menu" -ForegroundColor Green

@@ -58,7 +58,7 @@ public sealed class FanTickPolicy
     /// <summary>
     /// The command for this tick.
     /// </summary>
-    /// <param name="mode">FanState.Mode: Auto, Manual, Quiet, Balanced or Aggressive. Anything else
+    /// <param name="mode">FanState.Mode: Auto, Manual, Quiet, Balanced, Aggressive or Custom. Anything else
     /// is treated as invalid and hands the fan back to firmware.</param>
     /// <param name="manualDuty">FanState.ManualDuty, used only in Manual.</param>
     /// <param name="tempC">A NEW CPU temperature reading for this tick, or null when there is none
@@ -68,7 +68,8 @@ public sealed class FanTickPolicy
     /// <param name="sustained">The active power mode is a sustained one (<c>ai</c>): a curve mode
     /// holds its duty through short dips (<see cref="FanCurve.SustainedHysteresisC"/>). Auto and
     /// Manual ignore it — this shapes a curve the user chose, it never takes a fan they did not.</param>
-    public FanCommand Next(string? mode, int manualDuty, double? tempC, double nowSeconds, bool sustained = false)
+    /// <param name="custom">Validated percentages for Custom mode only.</param>
+    public FanCommand Next(string? mode, int manualDuty, double? tempC, double nowSeconds, bool sustained = false, CustomFanCurve? custom = null)
     {
         switch (mode)
         {
@@ -81,6 +82,9 @@ public sealed class FanTickPolicy
                 if (_lastMode != "Manual") ResetCurve();
                 _lastMode = "Manual";
                 return FanCommand.DutyOf(manualDuty);
+
+            case "Custom" when custom?.IsValid() == true:
+                return CurveTick(mode, tempC, nowSeconds, sustained, custom.Points);
 
             case "Quiet" or "Balanced" or "Aggressive":
                 return CurveTick(mode, tempC, nowSeconds, sustained);
@@ -101,7 +105,7 @@ public sealed class FanTickPolicy
         ResetCurve();
     }
 
-    private FanCommand CurveTick(string mode, double? tempC, double nowS, bool sustained)
+    private FanCommand CurveTick(string mode, double? tempC, double nowS, bool sustained, IReadOnlyList<CurvePoint>? custom = null)
     {
         // A change of mode — including between two curves — restarts the clock (dt = 0): the elapsed
         // time since this mode last ran says nothing about the time the new pipeline has covered.
@@ -127,7 +131,13 @@ public sealed class FanTickPolicy
             return HandBack();
         }
 
-        var curve = FanCurve.ForMode(mode) ?? FanCurve.Balanced;
+        var curve = custom ?? FanCurve.ForMode(mode) ?? FanCurve.Balanced;
+        if (custom is not null && useTempC >= 90)
+        {
+            _lastMode = mode;
+            _lastTarget = 255;
+            return FanCommand.DutyOf(_ramp.Emergency());
+        }
         // Smoothed, not raw: Tctl swings ten-plus degrees tick to tick under a bursty load, and
         // DutyForTemp never delays a rise. The thermal guardian reacts on its own input regardless,
         // so this never dilutes the safety margin.

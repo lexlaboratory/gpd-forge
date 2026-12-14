@@ -20,6 +20,7 @@ public class ResumeRestoreWorkerTests
     private sealed class SpyStandbyService : IStandbyService
     {
         public List<TdpProfile?> Restores { get; } = new();
+        public bool FailFirst { get; init; }
         public TaskCompletionSource Restored { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task<StandbyStatus> GetStatusAsync(CancellationToken ct) => throw new NotSupportedException();
@@ -28,6 +29,7 @@ public class ResumeRestoreWorkerTests
         public Task<StandbyRestoreOutcome> RestoreAsync(TdpProfile? activeProfile, CancellationToken ct)
         {
             Restores.Add(activeProfile);
+            if (FailFirst && Restores.Count == 1) throw new OperationCanceledException();
             Restored.TrySetResult();
             return Task.FromResult(new StandbyRestoreOutcome(
                 DateTimeOffset.UtcNow, new[] { new StandbyRestoreStep("fan", true, "re-initialised") }));
@@ -141,5 +143,19 @@ public class ResumeRestoreWorkerTests
 
         await cts.CancelAsync();
         await worker.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Timeout_during_restore_does_not_disable_the_next_resume()
+    {
+        var standby = new SpyStandbyService { FailFirst = true };
+        int tick = 0;
+        using var worker = new ResumeRestoreWorker(standby, new ModeState(),
+            new ScriptedClock(TimeSpan.Zero), interval: TimeSpan.FromMilliseconds(5),
+            now: () => T0 + TimeSpan.FromHours(Math.Min(2, tick++)));
+        await worker.StartAsync(default);
+        await standby.Restored.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await worker.StopAsync(default);
+        Assert.Equal(2, standby.Restores.Count);
     }
 }

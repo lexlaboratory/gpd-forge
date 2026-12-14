@@ -73,6 +73,14 @@ public sealed class FanDutyRamp(
         _holdRemaining = 0;
     }
 
+    // A critical reading bypasses smoothing. Keep the hold when temperatures fall again.
+    public int Emergency()
+    {
+        _duty = 255;
+        _holdRemaining = _hold;
+        return 255;
+    }
+
     private static int MaxDelta(int perSecond, double dtSeconds) =>
         Math.Max(1, (int)Math.Round(perSecond * dtSeconds, MidpointRounding.AwayFromZero));
 }

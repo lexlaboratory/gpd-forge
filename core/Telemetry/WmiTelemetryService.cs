@@ -51,6 +51,25 @@ public sealed class WmiTelemetryService(
         lock (_gate) return Task.FromResult(Read());
     }
 
+    private bool _sensorFailing;
+    private bool TryReadSensors(out HwSample sample)
+    {
+        sample = default;
+        if (sensors is null) return false;
+        try
+        {
+            bool available = sensors.TryRead(out sample);
+            _sensorFailing = false;
+            return available;
+        }
+        catch (Exception ex)
+        {
+            if (!_sensorFailing) logger?.LogWarning(ex, "Hardware sensors unavailable. Using independent sources.");
+            _sensorFailing = true;
+            return false;
+        }
+    }
+
     private TelemetrySnapshot Read()
     {
         // `?? 0` on every one of these until 2026-09-01. A failed read became a confident zero, and
@@ -84,7 +103,7 @@ public sealed class WmiTelemetryService(
         // reading. Null until something actually reads the EC's duty register back.
         int? fanDutyPct = null;
 
-        if (sensors is not null && sensors.TryRead(out var hw))
+        if (TryReadSensors(out var hw))
         {
             if (hw.PackageW > 0) packageW = hw.PackageW;
             if (hw.GpuTempC > 0) gpuTempC = hw.GpuTempC;

@@ -17,6 +17,15 @@ async function removeRules(request: APIRequestContext, ...matches: string[]) {
   }
 }
 
+// Older daemon responses still advertise the optional focus worker. Preserve coverage of the
+// legacy options, but never silently enable them on the current manual daemon.
+async function legacyRules(page: Page) {
+  await page.route(API + '/app-rules', async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), autoProfiles: true } })
+  })
+}
+
 async function openGames(page: Page, density: 'pad' | 'mouse' = 'mouse') {
   await page.addInitScript((d) => {
     localStorage.setItem('forge-setup-done', '1')
@@ -48,11 +57,11 @@ async function boxes(page: Page, ...testIds: string[]) {
 test.describe('Games page', () => {
   test.afterEach(async ({ request }) => { await removeRules(request, 'cyberpunk2077', 'cyber', 'hades2') })
 
-  test('is in the rail between Profiles and Monitor', async ({ page }) => {
+  test('is between Fan and Monitor in the compact toolbar', async ({ page }) => {
     await openGames(page)
-    const order = await page.locator('.nav-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+    const order = await page.locator('.forge-tabs .forge-tab').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
     const at = order.indexOf('nav-games')
-    expect(order[at - 1]).toBe('nav-profiles')
+    expect(order[at - 1]).toBe('nav-fan')
     expect(order[at + 1]).toBe('nav-monitor')
     await expect(page.getByTestId('nav-games')).toHaveAttribute('aria-current', 'page')
   })
@@ -66,7 +75,7 @@ test.describe('Games page', () => {
     await expect(cp.getByTestId('games-low-cyberpunk2077')).toContainText('40.5')
     // Duration-weighted package power: (31.4 W x 1 h + 24.6 W x 1.5 h) / 2.5 h.
     await expect(cp.getByTestId('games-watts-cyberpunk2077')).toContainText('27.3')
-    await expect(cp.getByTestId('games-state-cyberpunk2077')).toHaveText('No profile')
+    await expect(cp.getByTestId('games-state-cyberpunk2077')).toHaveText('Sin perfil')
     // hades2's only session never produced a frame-rate reading: a dash, not "0".
     await expect(page.getByTestId('games-fps-hades2')).toContainText('—')
     await expect(page.getByTestId('games-fps-hades2')).not.toContainText('0')
@@ -77,16 +86,16 @@ test.describe('Games page', () => {
     await openGames(page)
     // The battery session is the drain that counts: 41.3 Wh over 1.5 h.
     await expect(page.getByTestId('games-whh-cyberpunk2077')).toContainText('27.5')
-    await expect(page.getByTestId('games-whh-cyberpunk2077')).toContainText('Energy')
+    await expect(page.getByTestId('games-whh-cyberpunk2077')).toContainText('Energía')
     await expect(page.getByTestId('games-whh-hades2')).toContainText('19.2')
 
     // gaming ran plugged in, so both sides are compared on chip power, never drain against package.
     const ab = page.getByTestId('games-ab-cyberpunk2077')
-    await expect(ab).toContainText('chip power')
-    // Cells in order: mode, FPS, 1% low, W, FPS/W (the units are the header row's).
+    await expect(ab).toContainText('Potencia del chip')
+    // Cells in order: mode, FPS, 1 % bajo, W, FPS/W (the units are the header row's).
     const cells = async (mode: string) => ab.getByTestId(`games-ab-cyberpunk2077-${mode}`).locator('span').allTextContents()
-    expect(await cells('gaming')).toEqual(['Gaming', '62', '44', '31.4', '1.97'])
-    expect(await cells('gaming-battery')).toEqual(['Gaming (batt)', '52', '38', '24.6', '2.13'])
+    expect(await cells('gaming')).toEqual(['Turbo', '62', '44', '31.4', '1.97'])
+    expect(await cells('gaming-battery')).toEqual(['Juego eco', '52', '38', '24.6', '2.13'])
     // hades2 was never played in the compared modes: no comparison at all, rather than half of one.
     await expect(page.getByTestId('games-ab-hades2')).toHaveCount(0)
   })
@@ -110,21 +119,22 @@ test.describe('Games page', () => {
     // The mock's two cyberpunk2077 runs, and nothing of hades2's.
     const rows = recent.locator('.game-recent')
     await expect(rows).toHaveCount(2)
-    await expect(rows.nth(0)).toContainText('1 h 0 min · 61.8 FPS · 1% low 44.2')
-    await expect(rows.nth(1)).toContainText('1 h 30 min · 52.4 FPS · 1% low 38.1')
+    await expect(rows.nth(0)).toContainText('1 h 0 min · 61.8 FPS · 1 % bajo 44.2')
+    await expect(rows.nth(1)).toContainText('1 h 30 min · 52.4 FPS · 1 % bajo 38.1')
     // F2: per-session pacing, energy, mode and cap — the battery run integrates the drain.
-    await expect(rows.nth(0)).toContainText('0.1% low 21.7 · 4.2 stutters/min · 31.4 Wh (package) · Gaming · no cap')
-    await expect(rows.nth(1)).toContainText('0.1% low 33.5 · 0.6 stutters/min · 41.3 Wh (battery) · Gaming-battery · cap 45')
+    await expect(rows.nth(0)).toContainText('0.1 % bajo 21.7 · 4.2 tirones/min · 31.4 Wh (chip) · Turbo · sin límite de FPS')
+    await expect(rows.nth(1)).toContainText('0.1 % bajo 33.5 · 0.6 tirones/min · 41.3 Wh (batería) · Juego eco · límite de 45 FPS')
 
     // A session without an FPS reading shows dashes, never zeros.
     await page.getByTestId('game-sheet-close').click()
     await page.getByTestId('games-card-hades2').click()
-    await expect(page.getByTestId('game-recent').locator('.game-recent')).toContainText('30 min · — FPS · 1% low —')
+    await expect(page.getByTestId('game-recent').locator('.game-recent')).toContainText('30 min · — FPS · 1 % bajo —')
     await expect(page.getByTestId('game-recent').locator('.game-recent'))
-      .toContainText('0.1% low — · — stutters/min · 9.6 Wh (battery) · Battery · no cap')
+      .toContainText('0.1 % bajo — · — tirones/min · 9.6 Wh (batería) · Eco · sin límite de FPS')
   })
 
   test('saving a profile stores it on the game\'s own rule and marks the game', async ({ page, request }) => {
+    await legacyRules(page)
     await openGames(page)
     await page.getByTestId('games-card-cyberpunk2077').click()
     const sheet = page.getByTestId('game-sheet')
@@ -147,7 +157,7 @@ test.describe('Games page', () => {
     await page.getByTestId('game-save').click()
 
     await expect(page.getByTestId('toast-success')).toContainText('cyberpunk2077')
-    await expect(page.getByTestId('games-state-cyberpunk2077')).toHaveText('Profile')
+    await expect(page.getByTestId('games-state-cyberpunk2077')).toHaveText('Perfil')
     await expect(page.getByTestId('games-summary-cyberpunk2077')).toHaveText('22 W · 60 FPS · Aggressive · Anti-Lag')
 
     const rule = (await rulesNow(request)).find((r) => r.match === 'cyberpunk2077')!
@@ -159,6 +169,7 @@ test.describe('Games page', () => {
   // F5: the freeze checklist lists what runs (the mock: ollama, onedrive, chrome, discord), ticks the
   // measured suggestions on first switch-on, and saves the ticked names on the game's own rule.
   test('freeze while playing: suggested running apps are ticked, others can be added, and it is saved', async ({ page, request }) => {
+    await legacyRules(page)
     await openGames(page)
     await openSheet(page, 'hades2')
     await expect(page.getByTestId('game-freeze-list')).toHaveCount(0)   // nothing fetched until asked
@@ -191,6 +202,7 @@ test.describe('Games page', () => {
   })
 
   test('Chill and Anti-Lag cannot both be on: the driver refuses the pair', async ({ page }) => {
+    await legacyRules(page)
     await openGames(page)
     await page.getByTestId('games-card-cyberpunk2077').click()
     await page.getByTestId('game-antilag').click()
@@ -222,7 +234,7 @@ test.describe('Games page', () => {
       data: { match: 'hades2', mode: 'gaming', overrides: { stapmW: 18, frameCapFps: 45, fanMode: 'Quiet' } },
     })
     await openGames(page)
-    await expect(page.getByTestId('games-state-hades2')).toHaveText('Profile')
+    await expect(page.getByTestId('games-state-hades2')).toHaveText('Perfil')
     await page.getByTestId('games-card-hades2').click()
     // The editor opens on what is stored, not on defaults.
     await expect(page.getByTestId('game-tdp')).toContainText('18')
@@ -231,7 +243,7 @@ test.describe('Games page', () => {
 
     await page.getByTestId('game-remove').click()
     await expect(page.getByTestId('toast-success')).toContainText('hades2')
-    await expect(page.getByTestId('games-state-hades2')).toHaveText('Mode only')
+    await expect(page.getByTestId('games-state-hades2')).toHaveText('Solo modo')
     const rule = (await rulesNow(request)).find((r) => r.match === 'hades2')!
     expect(rule.overrides).toBeNull()
     expect(rule.mode).toBe('gaming')
@@ -240,12 +252,12 @@ test.describe('Games page', () => {
   test('a new profile is moved above a broader rule that would otherwise claim the game', async ({ page, request }) => {
     await request.post(`${API}/app-rules`, { data: { match: 'cyber', mode: 'windows' } })
     await openGames(page)
-    await expect(page.getByTestId('games-state-cyberpunk2077')).toHaveText('Mode only')
+    await expect(page.getByTestId('games-state-cyberpunk2077')).toHaveText('Solo modo')
     await page.getByTestId('games-card-cyberpunk2077').click()
     await expect(page.getByTestId('game-sheet-inherited')).toContainText('cyber')
     await page.getByTestId('game-fan-Quiet').click()
     await page.getByTestId('game-save').click()
-    await expect(page.getByTestId('games-state-cyberpunk2077')).toHaveText('Profile')
+    await expect(page.getByTestId('games-state-cyberpunk2077')).toHaveText('Perfil')
 
     const order = (await rulesNow(request)).map((r) => r.match)
     expect(order.indexOf('cyberpunk2077')).toBeLessThan(order.indexOf('cyber'))
@@ -320,31 +332,35 @@ test.describe('Games page layout', () => {
 
     // Opening scrolls the editor into view — below the sticky topbar, not under it. The first
     // baseline caught its title and close button hidden behind the bar.
-    const bar = (await page.locator('.topbar').boundingBox())!
+    const bar = (await page.locator('.forge-tabs').boundingBox())!
     const title = (await page.getByTestId('game-sheet-title').boundingBox())!
     expect(title.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1)
   })
 
   // F1 audit round 4 (2026-09-25): with GPDFORGE_AUTO_PROFILES=0 no focus worker runs, so no profile is
-  // ever applied — but this page still said "Applies automatically while ... is in front". A static
+  // ever applied — but this page still said "Se aplica mientras while ... is in front". A static
   // body, not a proxied fetch: the page re-reads the rules every 5 s, and a fetch still in flight when
   // the test ends fails it after it has passed.
-  test('with auto-profiles off it says profiles will not apply, instead of promising they will', async ({ page, request }) => {
+  test('the manual client offers explicit application with no automatic promise', async ({ page, request }) => {
     const real = await (await request.get(`${API}/app-rules`)).json()
     await page.route(`${API}/app-rules`, (route) => route.request().method() === 'GET'
       ? route.fulfill({ json: { ...real, autoProfiles: false } })
       : route.continue())
     await openGames(page)
-    await expect(page.getByTestId('games-auto-off')).toContainText('nothing applies them')
+    await expect(page.getByTestId('games-auto-off')).toContainText('aplicarlo manualmente')
     await openSheet(page, 'cyberpunk2077')
     await expect(page.getByTestId('game-auto-off')).toBeVisible()
-    await expect(page.getByTestId('game-sheet')).not.toContainText('Applies automatically')
+    await expect(page.getByTestId('game-apply')).toBeEnabled()
+    await expect(page.getByTestId('game-freeze-toggle')).toHaveCount(0)
+    await expect(page.getByTestId('game-antilag')).toHaveCount(0)
+    await expect(page.getByTestId('game-sheet')).not.toContainText('Se aplica mientras')
   })
 
   test('with auto-profiles on there is no such notice', async ({ page }) => {
+    await legacyRules(page)
     await openGames(page)
     await openSheet(page, 'cyberpunk2077')
-    await expect(page.getByTestId('game-sheet')).toContainText('Applies automatically')
+    await expect(page.getByTestId('game-sheet')).toContainText('Se aplica mientras')
     await expect(page.getByTestId('games-auto-off')).toHaveCount(0)
     await expect(page.getByTestId('game-auto-off')).toHaveCount(0)
   })

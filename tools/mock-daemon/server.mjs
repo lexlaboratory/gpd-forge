@@ -657,7 +657,7 @@ function undervoltInfo() {
 // controllable:true when BOTH GPDFORGE_ENABLE_HARDWARE=1 AND GPDFORGE_ENABLE_FAN_CONTROL=1 (a second,
 // separate opt-in — fan writes are gated more strictly than other hardware writes) and a matched board.
 function fanInfo() {
-  return { mode: state.fanMode, manualDuty: state.fanManualDuty, controllable: true }
+  return { mode: state.fanMode, manualDuty: state.fanManualDuty, curve: state.fanCurve ?? null, controllable: true }
 }
 
 const GPU_CLOCK_MIN = 400
@@ -1286,7 +1286,14 @@ async function handle(req, res) {
   if (method === 'GET' && path === '/fan') return send(res, 200, fanInfo())
   if (method === 'POST' && path === '/fan') {
     const body = await readBody(req)
-    const validFanModes = new Set(['Auto', 'Quiet', 'Balanced', 'Aggressive', 'Manual'])
+    const validFanModes = new Set(['Auto', 'Quiet', 'Balanced', 'Aggressive', 'Manual', 'Custom'])
+    if (body?.mode === 'Custom' || body?.curve != null) {
+      const curve = body.curve ?? state.fanCurve
+      const duties = ['p40', 'p55', 'p70', 'p80', 'p85'].map(key => curve?.[key])
+      if (body.mode !== 'Custom' || duties.some((v, i) => !Number.isInteger(v) || v < [16, 29, 52, 75, 93][i] || v > 100 || (i && v < duties[i - 1])))
+        return send(res, 400, { error: 'Curva inválida.' })
+      state.fanCurve = curve
+    }
     if (body?.mode !== undefined && !validFanModes.has(body.mode))
       return send(res, 400, { error: { code: 'bad_mode', message: 'mode must be one of Auto, Quiet, Balanced, Aggressive, Manual' } })
     if (body?.mode) state.fanMode = body.mode
@@ -1294,6 +1301,8 @@ async function handle(req, res) {
       state.fanManualDuty = Math.max(0, Math.min(255, Number(body.manualDuty)))
     return send(res, 200, fanInfo())
   }
+  if (method === 'GET' && path === '/power-input')
+    return send(res, 200, { charging: false, chargeW: null, remainingWh: 31, dockHint: false, typeCHint: null, sampledAt: new Date().toISOString() })
   if (method === 'GET' && path === '/battery/budget') {
     const remainingWh = 40.2
     // The game in front is the mock's presenting game unless ?game= names another (plan F6).
@@ -1337,6 +1346,12 @@ async function handle(req, res) {
   // System health check / anomaly detection. Mirrors core/Health/HealthCheck.cs's rules. The mock
   // returns a canned "fan not spinning while warm" warn so the System page's health card always has
   // something to show in dev/E2E without needing a real parked fan.
+  if (method === 'GET' && path === '/doctor') {
+    return send(res, 200, {
+      state: 'live', eventsReadable: true, intervalSeconds: 5, incidents: [],
+      samples: [{ at: new Date().toISOString(), ageMs: 95, cpuC: 62, gpuC: null, voltageMv: 11940, watts: 15, rpm: 3550, batteryPct: 78, ac: false, tdp: 15 }],
+    })
+  }
   if (method === 'GET' && path === '/health/check') {
     return send(res, 200, {
       status: 'warn',

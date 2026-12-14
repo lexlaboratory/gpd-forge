@@ -70,11 +70,12 @@ public sealed class FanWorker(
 
             // Read once: /fan and /panic write these from request threads, and the policy must see
             // one consistent pair for the whole tick.
-            mode = fanState.Mode;
-            int manualDuty = fanState.ManualDuty;
+            var preference = fanState.Snapshot;
+            mode = preference.Mode;
+            int manualDuty = preference.ManualDuty;
             double nowS = _time.GetElapsedTime(_startTimestamp).TotalSeconds;
 
-            var command = _policy.Next(mode, manualDuty, freshTempC, nowS, _sustained());
+            var command = _policy.Next(mode, manualDuty, freshTempC, nowS, _sustained(), preference.Curve);
             switch (command.Kind)
             {
                 case FanCommandKind.Auto:

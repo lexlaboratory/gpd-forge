@@ -8,6 +8,7 @@ import {
 } from '../api'
 import { Readout, Toggle, Button, Segmented, Badge } from '../components'
 import { useToast } from '../Toast'
+import { DoctorCard } from './DoctorCard'
 import { StandbyPanel } from '../StandbyPanel'
 import { MODES } from './shared'
 import { HealthCard, PanicCoolButton, FreezerCard } from './MonitorPage'
@@ -17,6 +18,7 @@ export function SystemPage({ tele }: { tele: Telemetry | null }) {
     <>
       <HealthCard />
       <PanicCoolButton />
+      <DoctorCard />
       {/* Here rather than on the Dashboard next to the budget: the budget answers "how long until
           this dies", which changes minute to minute, while health answers "how much pack is left
           after two years", which changes over months. Putting a figure that barely moves in a live

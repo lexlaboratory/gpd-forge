@@ -77,9 +77,8 @@ public static class FanCurve
     /// point, or at or above the last, clamp to that endpoint's duty. Result is always clamped 0..255.
     ///
     /// ⚠️ <paramref name="points"/> MUST be sorted ascending by <see cref="CurvePoint.TempC"/>. This
-    /// is not defensive here on purpose — the function runs every worker tick, and there is no store
-    /// of user-authored curves for it to defend against: <see cref="CurvePoint"/> is constructed
-    /// nowhere outside this file, and <c>POST /fan</c> takes a mode and a duty, never a curve.
+    /// checked at construction, not per tick. <see cref="CustomFanCurve"/> has fixed breakpoints
+    /// and accepts only nondecreasing percentages above the thermal floors.
     ///
     /// What it costs when the precondition is false is worth knowing, because it is silent and it
     /// runs the wrong way. The "at or above the last point" clamp reads <c>points[^1]</c>

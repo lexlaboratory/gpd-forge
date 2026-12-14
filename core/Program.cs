@@ -33,6 +33,13 @@ using GpdForge.Sessions;
 using Microsoft.Extensions.Logging;
 using System.Text.Json.Serialization;
 
+if (args.Contains("--sensor-host"))
+{
+    if (args is ["--sensor-host", "gpu" or "cpu"]) SensorHost.Run(args[1] == "gpu");
+    else Environment.ExitCode = 2;
+    return;
+}
+
 // HID config probes. READ ONLY — neither of these writes a byte to the controller.
 //
 // They exist to establish the byte offsets in ConfigOffsets, which are placeholders that have never
@@ -524,7 +531,7 @@ builder.Services.AddSingleton(sp => new GpuClockService(
 if (enableHardware)
 {
     // Read-only richer sensors (package watts, temps). LHM loads its own read-only driver.
-    builder.Services.AddSingleton<IHardwareSensors, LhmHardwareSensors>();
+    builder.Services.AddSingleton<IHardwareSensors, IsolatedHardwareSensors>();
     // Real GPD fan RPM via the PawnIO EC read (LHM doesn't expose it). Read-only, keeps one port open.
     builder.Services.AddSingleton<GpdForge.Fan.IFanRpm, GpdForge.Fan.PawnIoFanRpm>();
 }
@@ -619,6 +626,8 @@ builder.Services.AddSingleton<IFanController, StubFanController>();
 // Until 2026-09-24 six callers each did a full ~100–140 ms read on their own timers.
 builder.Services.AddSingleton<ITelemetryService, WmiTelemetryService>();
 builder.Services.AddSingleton<TelemetrySampler>();
+builder.Services.AddSingleton<ServiceWatchdog>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ServiceWatchdog>());
 builder.Services.AddSingleton<ITelemetrySource>(sp => sp.GetRequiredService<TelemetrySampler>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetrySampler>());
 // Standby Doctor: powercfg diagnostics plus a MEASURED overnight drain. The sampler runs
@@ -695,6 +704,7 @@ builder.Services.AddSingleton(sp => new PowerPolicyService(
     sp.GetRequiredService<HardwareAuditLog>(),
     sp.GetService<ILogger<PowerPolicyService>>()));
 if (enableHardware) builder.Services.AddHostedService<PowerPolicyWorker>();
+builder.Services.AddSingleton(new PowerInputMonitor(PowerInputMonitor.ReadWindows));
 builder.Services.AddSingleton<GpuDesiredState>();
 
 // Battery health — how much of the pack's factory capacity survives. Not behind the hardware gate:
@@ -786,7 +796,7 @@ builder.Services.AddSingleton(_ => new FanPreferenceStore(DataRoot.Current));
 builder.Services.AddSingleton(sp =>
 {
     var saved = sp.GetRequiredService<FanPreferenceStore>().Read();
-    return new FanState { Mode = saved.Mode, ManualDuty = saved.ManualDuty };
+    return new FanState(saved);
 });
 builder.Services.AddSingleton<FanControlState>();
 builder.Services.AddSingleton<BatteryService>();
@@ -914,14 +924,19 @@ app.UseCors();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.MapGet("/health", () => Results.Json(new
+app.MapGet("/health", (ServiceWatchdog watchdog) =>
 {
-    ok = true,
-    // Read from the assembly, never a literal. The hand-typed "0.1.0" that used to sit here could not
-    // go stale in a way anyone would notice, and the update checker believed it.
-    version = GpdForge.Build.BuildInfo.Current.Version,
-    model = "GPD Win 4 (G1618-04)",
-}));
+    var status = watchdog.Inspect();
+    return Results.Json(new
+    {
+        ok = status.Healthy,
+        watchdog = status,
+        // Read from the assembly, never a literal. The hand-typed "0.1.0" that used to sit here could not
+        // go stale in a way anyone would notice, and the update checker believed it.
+        version = GpdForge.Build.BuildInfo.Current.Version,
+        model = "GPD Win 4 (G1618-04)",
+    });
+});
 
 // What this build actually is. Exists because of the 2026-08-28 incident: the shell in Program Files
 // predated the commit that fixed telemetry, the daemon was healthy the whole time, and the only way
@@ -1074,6 +1089,8 @@ app.MapGet("/firmware", () =>
 // rejected or reverted; **null = we could not confirm either way**, which is the honest answer for a
 // call that returns void and cannot report failure. Collapsing null into true would turn this log
 // into the kind of confident record that is worse than none.
+app.MapGet("/doctor", () => Results.Json(GpdForge.Api.DoctorReport.Read(DataRoot.Current, DateTimeOffset.UtcNow)));
+
 app.MapGet("/audit", (HardwareAuditLog audit, int? limit) =>
 {
     var (total, failed, unconfirmed) = audit.Tally();
@@ -1827,6 +1844,8 @@ app.MapGet("/system/incumbents", (IPowerControllerDetector detector) =>
 });
 
 // Per-power-source auto mode-switch (AC vs battery). ForgeWorker applies it on the AC/battery edge.
+app.MapGet("/power-input", async (PowerInputMonitor input, CancellationToken ct) =>
+    Results.Json(await input.ReadAsync(ct)));
 app.MapGet("/power-source", (PowerSourceState s) => Results.Json(s.Config));
 app.MapPost("/power-source", (PowerSourceRequest r, PowerSourceState s) =>
     UpdatePowerSource(s, r, out var saved) ?? Results.Json(saved));
@@ -1840,6 +1859,7 @@ app.MapGet("/fan", (FanState f, IGpdFanController controller, FanControlState co
 {
     mode = f.Mode,
     manualDuty = f.ManualDuty,
+    curve = f.Snapshot.Curve,
     controllable = controller.Available,
     status = controlState.Snapshot,
 }));
@@ -1847,35 +1867,16 @@ app.MapPost("/fan", (FanRequest r, FanState f, FanPreferenceStore store, FanOver
     FanControlState controlState, ILogger<FanState> log) =>
 {
     if (r.Mode is not null && !FanControlPolicy.IsValidMode(r.Mode))
-        return Results.BadRequest(new { error = new { code = "bad_mode", message = "mode must be one of Auto, Quiet, Balanced, Aggressive, Manual" } });
-    string previousMode = f.Mode;
-    int previousManualDuty = f.ManualDuty;
-    // Picking a mode mid-game takes the fan from the game profile: it stays after the game.
-    if (r.Mode is not null) { gameFan.Release(); f.Mode = r.Mode; }
-    if (r.ManualDuty is int d) f.ManualDuty = Math.Clamp(d, 0, 255);
-    SaveFanPreference(store, f, gameFan, log);
-    bool activePreferenceChanged = !string.Equals(previousMode, f.Mode, StringComparison.Ordinal)
-        || (string.Equals(f.Mode, "Manual", StringComparison.Ordinal) && previousManualDuty != f.ManualDuty);
-    FanControlSnapshot status = controlState.Snapshot;
-    if (activePreferenceChanged)
-    {
-        // A preference update is only a request. Do not return the previous worker tick's verified
-        // result as if it verified this new target; the next tick will publish real write/readback.
-        status = new FanControlSnapshot(
-            string.Equals(f.Mode, "Manual", StringComparison.Ordinal)
-                ? Math.Clamp(f.ManualDuty, GpdFanController.MinManualDuty, 255)
-                : null,
-            status.ObservedDuty,
-            Verified: null,
-            Error: null,
-            AtUtc: null,
-            Mode: f.Mode);
-        controlState.Record(status);
-    }
+        return Results.BadRequest(new { error = new { code = "bad_mode", message = "mode must be one of Auto, Quiet, Balanced, Aggressive, Manual, Custom" } });
+    if (r.Curve is not null && r.Mode != "Custom")
+        return Results.BadRequest(new { error = "La curva requiere el modo personalizado." });
+    if (SaveFanPreference(store, f, gameFan, log, r, controlState) is { } failed) return failed;
+    var status = controlState.Snapshot;
     return Results.Json(new
     {
         mode = f.Mode,
         manualDuty = f.ManualDuty,
+        curve = f.Snapshot.Curve,
         controllable = controller.Available,
         status,
     });
@@ -2207,15 +2208,19 @@ app.MapGet("/settings/export", (GuardianService guardian, FanState fan, FanOverr
             throttleFloorW = guardian.Config.ThrottleFloorW, batteryLowPct = guardian.Config.BatteryLowPct,
             batteryCriticalPct = guardian.Config.BatteryCriticalPct,
         },
+        fanCurve = fan.Snapshot.Curve,
+        fanManualDuty = fan.ManualDuty,
         fanMode = gameFan.PersistableMode(fan),   // a backup holds the user's fan, not a game's
         brightness = display.GetBrightness(),
         powerSource = powerSource.Config,
         autoFps = new { enabled = autoFps.Enabled, targetFps = autoFps.TargetFps },
     }));
 
-app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guardian, FanState fan, FanPreferenceStore fanStore, FanOverride gameFan, ILogger<FanState> fanLog, DisplayService display, PowerSourceState powerSource, AutoFpsState autoFps, ModePresetStore presetStore) =>
+app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guardian, FanState fan, FanPreferenceStore fanStore, FanOverride gameFan, ILogger<FanState> fanLog, FanControlState controlState, DisplayService display, PowerSourceState powerSource, AutoFpsState autoFps, ModePresetStore presetStore) =>
 {
     var applied = new List<string>();
+    if (req.FanCurve?.IsValid() == false || (req.FanMode == "Custom" && req.FanCurve is null))
+        return Results.BadRequest(new { error = "Curva de ventilador incompleta o inválida." });
     if (req.AutoFps?.Enable == true || req.AutoFps?.Enabled == true)
         return Results.BadRequest(new { error = "Auto-FPS is unavailable in manual mode." });
     if (req.PowerSource is { } source &&
@@ -2252,6 +2257,12 @@ app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guar
         if (UpdatePowerSource(powerSource, req.PowerSource, out _) is { } error) return error;
         applied.Add("powerSource");
     }
+    if (FanControlPolicy.IsValidMode(req.FanMode))
+    {
+        var request = new FanRequest(req.FanMode, req.FanManualDuty, req.FanCurve);
+        if (SaveFanPreference(fanStore, fan, gameFan, fanLog, request, controlState) is { } failed) return failed;
+        applied.Add("fanMode");
+    }
     if (req.Guardian is not null)
     {
         var r = req.Guardian; var c = guardian.Config;
@@ -2266,13 +2277,6 @@ app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guar
             BatteryCriticalPct = r.BatteryCriticalPct ?? c.BatteryCriticalPct,
         });
         applied.Add("guardian");
-    }
-    if (FanControlPolicy.IsValidMode(req.FanMode))
-    {
-        gameFan.Release();
-        fan.Mode = req.FanMode!;
-        SaveFanPreference(fanStore, fan, gameFan, fanLog);
-        applied.Add("fanMode");
     }
     if (req.Brightness is int level) { display.SetBrightness(level); applied.Add("brightness"); }
     if (req.AutoFps is not null)
@@ -2303,16 +2307,27 @@ static IResult? UpdatePowerSource(PowerSourceState state, PowerSourceRequest req
 // The single shape every /app-rules response uses. `modes` and `autoProfiles` ride along because the
 // editor cannot be honest without them: it has to offer exactly the modes a rule may select, and it
 // has to be able to say "these are stored but nothing is applying them" when the gate is closed.
-// A preference that cannot be saved still applies for this run; it is logged, never thrown, so a
-// read-only data directory degrades to yesterday's behaviour instead of failing the request.
-static void SaveFanPreference(FanPreferenceStore store, FanState f, FanOverride gameFan, ILogger log)
+// Publish the fan request only if it has been durably saved.
+static IResult? SaveFanPreference(FanPreferenceStore store, FanState f, FanOverride gameFan, ILogger log,
+    FanRequest request, FanControlState control)
 {
-    // The user's mode, not a game profile's that happens to hold the fan right now (F1): a duty-only
-    // POST /fan mid-game must not save "Aggressive" as the global preference.
-    try { store.Write(new FanPreference(gameFan.PersistableMode(f), f.ManualDuty)); }
+    try
+    {
+        if (!f.Save(request, store, gameFan, out bool changed))
+            return Results.BadRequest(new { error = "Curva incompleta, descendente o fuera del intervalo permitido." });
+        if (changed)
+        {
+            var current = f.Snapshot;
+            control.Record(new FanControlSnapshot(
+                current.Mode == "Manual" ? Math.Clamp(current.ManualDuty, GpdFanController.MinManualDuty, 255) : null,
+                control.Snapshot.ObservedDuty, null, null, null, current.Mode));
+        }
+        return null;
+    }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
     {
-        log.LogWarning(ex, "Fan preference {Mode} applies now but could not be saved; it will not survive a restart.", f.Mode);
+        log.LogWarning(ex, "Could not persist fan preference.");
+        return Results.Json(new { error = "No se pudo guardar la preferencia del ventilador." }, statusCode: 503);
     }
 }
 
@@ -2408,10 +2423,9 @@ namespace GpdForge.Api
     public sealed record ChargeLimitRequest(int Percent);
     public sealed record UndervoltRequest(int? CoCount, int? OffsetMv);
 
-    /// <summary>Mode is Auto/Quiet/Balanced/Aggressive/Manual; ManualDuty (0..255) is the fixed duty
+    /// <summary>Mode is Auto/Quiet/Balanced/Aggressive/Manual/Custom; ManualDuty (0..255) is the fixed duty
     /// used only while Mode == "Manual" — see core/Fan/FanTickPolicy.cs.</summary>
-    public sealed class FanState { public string Mode { get; set; } = "Auto"; public int ManualDuty { get; set; } = 128; }
-    public sealed record FanRequest(string? Mode, int? ManualDuty);
+    public sealed record FanRequest(string? Mode, int? ManualDuty, CustomFanCurve? Curve = null);
     public sealed record FreezerRequest(string? Name);
     public sealed record AutoFpsRequest(double TargetFps, bool Enable, bool? Enabled = null);
     public sealed class AutoFpsState { public bool Enabled { get; set; } public double TargetFps { get; set; } = 60; public int CurrentStapm { get; set; } = 25; }
@@ -2433,7 +2447,9 @@ namespace GpdForge.Api
         string? FanMode,
         int? Brightness,
         PowerSourceRequest? PowerSource,
-        AutoFpsRequest? AutoFps);
+        AutoFpsRequest? AutoFps,
+        CustomFanCurve? FanCurve = null,
+        int? FanManualDuty = null);
 
     public sealed record JobConstraints(bool? RequireAC, int? MaxTempC, string? Window);
     public sealed record JobRequest(string? Cmd, JobConstraints? Constraints);

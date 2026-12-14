@@ -52,7 +52,9 @@ public sealed class ModeStore
     {
         lock (_gate)
         {
-            if (!File.Exists(_filePath)) return null;
+            // Recover only when the current generation is absent or torn. An explicitly
+            // unknown mode must still resolve to the catalogue default.
+            if (!File.Exists(_filePath)) return Previous();
             try
             {
                 var saved = JsonSerializer.Deserialize<Saved>(File.ReadAllText(_filePath), _json);
@@ -61,11 +63,26 @@ public sealed class ModeStore
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {
+                if (ex is not JsonException) return null;
                 var corrupt = _filePath + ".corrupt-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff");
                 try { File.Move(_filePath, corrupt); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                return null;
+                return Previous();
             }
         }
+    }
+
+    private Entry? Previous()
+    {
+        try
+        {
+            string backup = _filePath + ".bak";
+            if (!File.Exists(backup)) return null;
+            var saved = JsonSerializer.Deserialize<Saved>(File.ReadAllText(backup), _json);
+            return ModeCatalogue.Exists(saved?.Active)
+                ? new Entry(saved!.Active!, !string.Equals(saved.Source, AutoSource, StringComparison.Ordinal), saved.Auto ?? true)
+                : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>Saves <paramref name="mode"/>, who chose it and whether Auto is on. Throws on an I/O
@@ -77,9 +94,17 @@ public sealed class ModeStore
         lock (_gate)
         {
             var temp = _filePath + ".tmp-" + Guid.NewGuid().ToString("N");
-            File.WriteAllText(temp, JsonSerializer.Serialize(new Saved(mode, chosenByUser ? UserSource : AutoSource, auto), _json));
-            try { if (File.Exists(_filePath)) File.Replace(temp, _filePath, null); else File.Move(temp, _filePath); }
-            finally { try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } }
+            try
+            {
+                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    JsonSerializer.Serialize(stream, new Saved(mode, chosenByUser ? UserSource : AutoSource, auto), _json);
+                    stream.Flush(flushToDisk: true);
+                }
+                if (File.Exists(_filePath)) File.Replace(temp, _filePath, _filePath + ".bak");
+                else File.Move(temp, _filePath);
+            }
+            finally { try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }
     }
 }

@@ -37,7 +37,9 @@ export function FramePacingGraph({ frames }: { frames: FramesResponse | null }) 
   // line that would read as "perfectly even".
   if (!frames?.available || !frames.metrics || !label) return null
   const m = frames.metrics
-  const points = bucketMax(frames.frametimesMs)
+  const times = frames.frametimesMs
+  const mean = times.length ? times.reduce((a, b) => a + b, 0) / times.length : null
+  const points = bucketMax(times)
   // Scale to at least 33.3 ms (a 30 FPS frame) so an even 60 FPS run sits low and calm instead of being
   // stretched to fill the box, and capped so one 500 ms load hitch does not flatten everything else.
   const ceiling = Math.min(100, Math.max(33.3, ...points))
@@ -56,6 +58,7 @@ export function FramePacingGraph({ frames }: { frames: FramesResponse | null }) 
       </svg>
       <div className="qam-pacing-row">
         <span className={`qam-pacing-state${hitching ? ' warn' : ''}`} data-testid="qam-pacing-state">{label}</span>
+        {mean != null && <span data-testid="qam-frametime">{mean.toFixed(1)} ms</span>}
         <span className="qam-pacing-lows" data-testid="qam-pacing-lows">
           1% {Math.round(m.fps1PctLow)} · 0.1% {Math.round(m.fps01PctLow)} fps
         </span>

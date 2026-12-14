@@ -293,6 +293,22 @@ Audit round 3 (2026-09-24), two refinements:
   mode (or its manual override), exactly as it completes a mode switch that yielded mid-session.
   Before, nothing was written until the user picked a mode again.
 
+### `GET /doctor`
+
+Read-only summary from the independent Windows power recorder. Returns `state` (live, stale,
+missing, invalid or unreadable), `eventsReadable`, `intervalSeconds`, up to 24 time-stamped
+`samples` and 16 `incidents`. Each incident includes the event ID, record ID, Windows event
+time and up to six readings captured before boot when available. Event time is not shutdown
+time. No reading after a reboot establishes a cause. Measurements include CPU/GPU °C, package
+watts, fan RPM, battery percent and mV, AC state, telemetry age and observed TDP. Unknowns are
+null. The endpoint never returns raw event payloads or accepts a filesystem path.
+
+### `GET /power-input`
+
+Returns nullable `charging`, `chargeW`, `remainingWh`, `dockHint`, `typeCHint` and `sampledAt`.
+Charge power is measured on the battery side. Windows device names can suggest an accessory,
+but do not identify the active charging path or the USB Power Delivery contract.
+
 ### `GET /audit`  (every hardware write the daemon has made)
 `200 → { capacity: 500, total: number, failed: number, unconfirmed: number,
 writes: Array<{ atUtc: string, subsystem: string, operation: string, detail: string,
@@ -666,14 +682,22 @@ confirm firmware ownership. Clients must not display an older mode/duty snapshot
 as verification of a new request. Raw duty stays 0–255 in the API; the UI displays
 percent and honors the 40/255 manual floor.
 
-- `GET → { mode: 'Auto' | 'Quiet' | 'Balanced' | 'Aggressive' | 'Manual', manualDuty: number,
-  controllable: boolean }`
-  - `POST { mode?: string, manualDuty?: number } → (same shape as GET)` — `mode` must be exactly one
-    of `Auto` / `Quiet` / `Balanced` / `Aggressive` / `Manual` (`400 bad_mode` otherwise);
+- `GET → { mode: 'Auto' | 'Quiet' | 'Balanced' | 'Aggressive' | 'Manual' | 'Custom', manualDuty: number,
+  controllable: boolean, curve: CustomFanCurve | null }`
+  - `POST { mode?: string, manualDuty?: number, curve?: CustomFanCurve } → (same shape as GET)` — `mode` must be exactly one
+    of `Auto` / `Quiet` / `Balanced` / `Aggressive` / `Manual` / `Custom` (`400 bad_mode` otherwise).
     `manualDuty` (0–255, clamped) is the fixed duty used only while `mode === 'Manual'`.
     `controllable` is true only when a matched board's EC port is actually open and writable.
 
-The daemon always stores the preference (so the UI round-trips even with the gate closed). Applying
+- To activate a custom curve send `{"mode":"Custom","curve":{"p40":20,"p55":40,"p70":60,"p80":85,"p85":95}}`.
+  The five integer percentages at 40, 55, 70, 80 and 85 °C must be nondecreasing with minimums
+  16, 29, 52, 75 and 93 respectively and a maximum of 100. At 90 °C a raw temperature reading
+  bypasses smoothing and commands 100 %. Missing curves without a previous saved curve, invalid
+  curves or a curve sent with a different mode return 400. A saved curve persists across mode changes.
+  Settings backups include `fanCurve` and `fanManualDuty` alongside `fanMode`.
+
+A failed fan preference save returns 503 and leaves the current preference intact. With the gate
+closed the service can still save preferences. Applying
 it to hardware requires **both** `GPDFORGE_ENABLE_HARDWARE=1` **and** a second, separate opt-in
 `GPDFORGE_ENABLE_FAN_CONTROL=1` (fan writes are gated more strictly than other hardware writes — see
 `core/Fan/GpdFanController.cs`) — with both set and a matched board, `FanWorker` drives the EC once a second on its own timer
