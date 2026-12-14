@@ -1,16 +1,34 @@
-body{background:radial-gradient(circle at top right,#0a4079,transparent 70%),#030e21;color:white;min-height:100vh;font:500 16px system-ui}
-.phone{max-width:620px;padding:20px;margin:auto;overflow-wrap:anywhere}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 82% 0%,#153660,transparent 68%),#071326;color:#f1f7ff;min-height:100vh;font:500 16px/1.4 system-ui}
+.phone{max-width:740px;padding:clamp(12px,4vw,24px);padding-bottom:max(24px,env(safe-area-inset-bottom));margin:auto;overflow-wrap:anywhere}
 .phone header{display:flex;align-items:center;gap:6px;font-weight:800;flex-wrap:wrap}
 .phone header span{color:#70d5ff}
-.phone header strong{margin-left:auto;font-size:13px;color:#7dffdd}
-.phone button,.phone section,.phone .grid>div{border:1px solid #8db6ff4a;border-radius:20px;background:linear-gradient(125deg,#3264a659,#09234a88);padding:14px;color:white;font:inherit}
-.phone section{margin:16px 0}
-.phone b{font-size:38px;letter-spacing:-.05em}
-.phone .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(113px,100%),1fr));gap:6px;font-variant-numeric:tabular-nums}
+.phone header strong{margin-left:auto;font-size:13px;color:#74f6d8;padding:6px 12px;border-radius:30px;background:#086b652e;border:1px solid #5edbc540}
+.phone button,.phone section,.phone .grid>div{border:1px solid #8db6ff45;border-radius:16px;background:linear-gradient(145deg,#1e3b64b0,#102443d9);padding:12px;color:#f1f7ff;font:inherit;box-shadow:inset 0 1px #ffffff11}
+.phone section{margin:16px 0;border-radius:22px;background:linear-gradient(142deg,#152e51e8,#0b1b35eb);box-shadow:inset 0 1px #ffffff12,0 10px 24px #030e1d30}
+.phone section:first-of-type>button:first-child{padding:0 6px;border:0;background:none;box-shadow:none;color:#85d1ff;font-weight:700}
+.phone b{font-size:clamp(38px,10vw,52px);letter-spacing:-.05em;color:white;font-variant-numeric:tabular-nums}
+.phone section>svg{display:block;width:100%;margin:4px 0 14px;overflow:visible;background:repeating-linear-gradient(to top,#78baff28 0 1px,transparent 1px 25%)}
+.phone section>svg polyline{stroke:#6bccff;stroke-linejoin:round;stroke-linecap:round}
+.phone .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-variant-numeric:tabular-nums}
+.phone .grid>div{font-weight:700;font-size:clamp(15px,3.9vw,19px);padding:10px 12px}
+.phone .grid small{font-size:13px;font-weight:540;margin:0 0 4px}
+.phone>button{width:100%;font-weight:630}
 .phone .controls{grid-template-columns:repeat(2,minmax(0,1fr))}
-.phone button{cursor:pointer;padding:12px}
+.phone button{cursor:pointer;padding:12px;min-height:46px;touch-action:manipulation}
+.phone button:focus-visible{outline:2px solid #a6e7ff;outline-offset:2px}
+.phone section>p+button{background:linear-gradient(135deg,#2368ef,#1041b4);font-weight:700}
 .phone button:disabled{opacity:.55}
 .phone small{display:block;color:#c3dafa;margin:5px 0}
 .phone [role=alert]{padding:14px;background:#6d282d;border-radius:14px}
-.phone h2{font-size:18px}
-.phone button:hover{border-color:#68daff}
+.phone h2{font-size:19px;letter-spacing:-.03em;margin:0}
+.phone p[role=status]{color:#c2d6f4;font-size:14px}
+@media(max-width:459px){.phone .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:660px){.phone .controls{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(hover:hover) and (pointer:fine){.phone button:enabled:hover{border-color:#68daff}}
+@media(prefers-reduced-motion:no-preference){
+ .phone section{animation:link-in .21s cubic-bezier(.23,1,.32,1)}
+ .phone button{transition:transform .14s ease-out}
+ .phone button:enabled:active{transform:scale(.97)}
+}
+@keyframes link-in{from{opacity:0;transform:translateY(6px)}}

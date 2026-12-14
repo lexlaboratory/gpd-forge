@@ -17,12 +17,12 @@
   --ink:#f2f7ff;
   --muted:#bed1ee;
   --line:#a0caff42;
-  --glass:linear-gradient(154deg,#ffffff17,#ffffff06);
-  --edge:inset 0 1px #ffffff1a,0 2px 6px #0002;
-  --blue:#acd7ff;
-  --active:linear-gradient(140deg,#255492,#152e54);
-  --base:radial-gradient(ellipse at 100% 0%,#213e69,transparent 65%),
-    linear-gradient(145deg,#121e35fc,#0b1528fc 62%,#142949fc);
+  --glass:linear-gradient(154deg,#183357ce,#0e203cd6);
+  --edge:inset 0 1px #ffffff15,0 3px 8px #01071829;
+  --blue:#78ccff;
+  --active:linear-gradient(135deg,#2567ef,#1343ac);
+  --base:radial-gradient(ellipse at 96% -20%,#173969,transparent 66%),
+    linear-gradient(164deg,#0d1c34fc,#071327fc 73%,#081a35fc);
   --good:#66ebc9;
   --warn:#ffd289;
   --bad:#ff9caa;
@@ -30,8 +30,8 @@
 * { box-sizing:border-box }
 body { margin:0; background:transparent; color:var(--ink); font:600 14px var(--font-body); user-select:none }
 main {
-  width:100%; min-height:100vh; padding:13px; display:grid;
-  grid-template-rows:34px 76px 66px 114px 72px;
+  width:100%; min-height:100vh; padding:11px; display:grid; grid-template-columns:minmax(0,1fr);
+  grid-template-rows:34px 62px 54px 110px 40px 67px;
   align-content:space-between; gap:6px; font-variant-numeric:tabular-nums;
   border-radius:22px; background:var(--base); border:1px solid var(--line); box-shadow:var(--edge);
 }
@@ -55,21 +55,38 @@ header span::before { content:''; background:currentColor; width:7px; height:7px
 .sensors strong { display:block; margin-top:2px }
 strong { color:var(--ink); font:700 21px var(--font-display); letter-spacing:-.6px }
 small, [role=status] { font:600 12px var(--font-body); color:var(--muted); letter-spacing:0 }
-.tdp { padding:10px; gap:5px }
+.tdp { padding:6px 10px; gap:5px }
 .tdp div { margin-right:auto }
 .tdp div small { display:block; margin-top:2px }
 .tdp strong { text-align:center; width:62px }
-.tdp button { width:40px; height:40px; font-size:21px; color:var(--blue) }
+.tdp button { width:40px; height:40px; font-size:21px; color:var(--blue);border-radius:50% }
 .profiles, footer { display:grid; grid-template-columns:1fr 1fr; gap:6px }
-.profiles { grid-template-rows:22px 40px 40px }
+.profiles { grid-template-rows:18px 40px 40px }
 .profiles div { grid-column:1/-1; justify-content:space-between; padding:0 2px }
 .profiles [role=status] { color:var(--bad) }
-footer { grid-template-columns:1.55fr 1.7fr .78fr; grid-template-rows:39px auto; border-top:1px solid var(--line); padding-top:9px }
+footer { grid-template-columns:1.55fr 1.7fr .78fr; grid-template-rows:39px auto; border-top:1px solid var(--line); padding-top:6px }
 footer small { grid-column:1/-1; text-align:center }
 button { justify-content:center; border-radius:12px; color:inherit; font:inherit; cursor:pointer; padding:0; gap:5px }
 button[aria-pressed=true] { color:var(--blue); background:var(--active); border-color:currentColor }
 .profiles button[aria-pressed=true]::after { content:'✓'; font-size:12px }
-footer button:first-child { background:linear-gradient(#226add,#154baf); color:white }
+footer button:first-child,.shortcut-editor button:last-child { background:linear-gradient(140deg,#2166e4,#1040ac); color:white }
+:root[data-theme=dark] .profiles button[aria-pressed=true]{color:white;border-color:#6cb3ff82;box-shadow:inset 0 1px 2px #ffffff60,0 4px 12px #1546cf3d}
+.sensors .mini-power strong { color:var(--blue) }
+.pins { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) 38px; gap:5px }
+.pins button { font-size:12px; gap:3px; border-radius:11px }
+.pins button:last-child { font-size:14px; color:var(--blue) }
+.shortcut-editor { grid-row:3/6; display:grid; align-content:space-between; gap:6px }
+.shortcut-editor strong { font-size:16px }
+.shortcut-editor label { display:grid; align-items:center; gap:6px; grid-template-columns:24px auto minmax(0,1fr); font-size:13px }
+.shortcut-editor select { min-width:0; height:36px; padding:0 6px; color:inherit; background:var(--glass); font:inherit; border-radius:10px; border:1px solid var(--line) }
+.shortcut-editor option { color:var(--ink); background:var(--bg) }
+.shortcut-editor div { display:grid; grid-template-columns:1fr 1fr; gap:6px; min-height:37px }
+@media(max-width:319px){
+  main { padding:8px }
+  header { font-size:16px }
+  .profiles div,.profiles button, footer button { font-size:12px }
+  .pins .crystal-icon,footer .crystal-icon,.sensors .crystal-icon { display:none }
+}
 button:disabled { opacity:.64; cursor:default }
 button:enabled:hover { border-color:var(--blue); box-shadow:0 2px 8px #479bff4a }
 button:focus-visible { outline:2px solid var(--blue); outline-offset:1px }

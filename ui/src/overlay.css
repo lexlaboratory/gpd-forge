@@ -280,27 +280,30 @@ button { font: inherit; user-select: none; -webkit-tap-highlight-color: transpar
 .qam-mode.on .crystal-icon { filter:brightness(0) invert(1) }
 
 :root[data-theme=dark] .qam {
-  --accent:#83c9ff;
+  --accent:#72cbff;
+  --bg-elev-2:#112848;
+  --border:#314d72;
+  --border-bright:#38618c;
   --text:#f1f7ff;
   --text-dim:#ccdcff;
   --text-faint:#adbfdf;
-  background:radial-gradient(ellipse at 80% -20%,#154582,transparent 59%),linear-gradient(154deg,#0b203e,#060e23);
+  background:radial-gradient(ellipse at 86% -12%,#143969,transparent 58%),linear-gradient(154deg,#0d1c34f9,#061125fc);
   border:1px solid #92cfff52;
   border-radius:20px;
 }
 .qam .qam-live {
-  background:linear-gradient(145deg,#74ccff38,#6996ff14);
+  background:linear-gradient(150deg,#75caff2b,#6996ff0b);
   border-radius:16px;
-  box-shadow:inset 0 1px 2px #ffffff50;
+  box-shadow:inset 0 0 0 1px var(--border),inset 0 2px 2px #ffffff18,0 6px 15px #04133112;
 }
 .qam .qam-stat + .qam-stat { border-left:1px solid #75a8df57 }
 .qam .qam-stat:nth-child(2) .qam-stat-v { color:var(--accent) }
 .qam :is(.qam-mode,.qam-action,.stepper-btn,.qam-chip) {
-  box-shadow:inset 0 1px 2px #ffffff40,0 3px 6px #03134810;
+  box-shadow:inset 0 0 0 1px var(--border),inset 0 2px 2px #ffffff15,0 3px 6px #03134812;
 }
 .qam :is(.qam-mode,.qam-action) {border-radius:14px}
 .qam .qam-mode.on,.qam .qam-chip.on {
-  background:linear-gradient(165deg,#146ddb,#153dbe);
+  background:linear-gradient(135deg,#2166e4,#1040ac);
   box-shadow:inset 0 1px 4px #ffffff8a,0 3px 14px #1263ff45;
   color:white;
 }

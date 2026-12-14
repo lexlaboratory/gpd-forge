@@ -13,7 +13,7 @@ async function mockTray(page: Page, theme = 'light') {
   let polls = 0
   await page.addInitScript(theme => {
     localStorage.setItem('forge-theme', theme)
-    Object.assign(window, { __forgeTray: { action: (name: string) => document.title = name } })
+    Object.assign(window, { __forgeTray: { action: (name: unknown) => document.title = typeof name==='string' ? name : JSON.stringify(name) } })
   }, theme)
   await page.route(/\/(telemetry|mode|tdp|guardian)$/, async route => {
     const request = route.request()
@@ -126,4 +126,24 @@ test('tray rejects unverified TDP, blocks during POST and recovers after refusal
   await expect(page.getByText('No se pudo aplicar')).toBeVisible()
   await expect(plus).toBeEnabled()
   await expect(page.locator('main')).toContainText('18 W')
+})
+
+test('tray shortcuts swap without duplicates, persist and recover from invalid preferences', async ({page}) => {
+  await page.setViewportSize({width:296, height:430})
+  const mock = await mockTray(page)
+  await page.goto('/tray.html')
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  await button('Editar accesos de Estudio').click()
+  const selectors = page.locator('select')
+  await selectors.first().selectOption('link')
+  await expect(selectors.last()).toHaveValue('lab')
+  await selectors.nth(1).selectOption('widgets')
+  await button('Guardar').click()
+  await page.reload()
+  await button('Widgets').click()
+  await expect(page).toHaveTitle('{"shortcut":"widgets"}')
+  await page.evaluate(()=>localStorage.setItem('forge.tray.shortcuts.v1','["constructor","__proto__","x"]'))
+  await page.reload()
+  await expect(button('Forge Lab')).toBeVisible()
+  expect(mock.posts).toEqual([])
 })

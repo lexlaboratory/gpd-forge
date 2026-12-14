@@ -5,7 +5,7 @@
 // writes a rule removes it again: the suite shares one mock, and visual.spec reads the same list.
 import { test, expect, type APIRequestContext, type Page } from './fixtures'
 
-const API = 'http://127.0.0.1:8799'
+const API = process.env.VITE_FORGE_API === 'http://127.0.0.1:8798' ? process.env.VITE_FORGE_API : 'http://127.0.0.1:8799'
 type Rule = { id: string; match: string; mode: string; enabled: boolean; overrides: Record<string, unknown> | null }
 
 async function rulesNow(request: APIRequestContext): Promise<Rule[]> {
@@ -57,12 +57,12 @@ async function boxes(page: Page, ...testIds: string[]) {
 test.describe('Games page', () => {
   test.afterEach(async ({ request }) => { await removeRules(request, 'cyberpunk2077', 'cyber', 'hades2') })
 
-  test('is between Home and Motion in the main toolbar', async ({ page }) => {
+  test('is between Home and Performance in the main toolbar', async ({ page }) => {
     await openGames(page)
-    const order = await page.locator('.forge-tabs .forge-tab').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+    const order = await page.locator('.fx-rail [data-testid^="nav-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
     const at = order.indexOf('nav-games')
     expect(order[at - 1]).toBe('nav-dashboard')
-    expect(order[at + 1]).toBe('nav-motion')
+    expect(order[at + 1]).toBe('nav-power')
     await expect(page.getByTestId('nav-games')).toHaveAttribute('aria-current', 'page')
   })
 
@@ -332,7 +332,7 @@ test.describe('Games page layout', () => {
 
     // Opening scrolls the editor into view — below the sticky topbar, not under it. The first
     // baseline caught its title and close button hidden behind the bar.
-    const bar = (await page.locator('.forge-tabs').boundingBox())!
+    const bar = (await page.locator('.topbar').boundingBox())!
     const title = (await page.getByTestId('game-sheet-title').boundingBox())!
     expect(title.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1)
   })

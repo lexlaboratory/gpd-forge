@@ -17,3 +17,34 @@ button:hover,button:focus-visible{border-color:#94ecff}
 .buddy canvas{width:86px;cursor:move}
 @media(prefers-reduced-motion:no-preference){.buddy canvas{animation:float 3s ease-in-out infinite alternate}.wheel{animation:rise .19s ease-out}.wheel button{transition:transform .13s ease-out}}
 @keyframes float{to{transform:translateY(-5px) rotate(-4deg)}}@keyframes rise{from{transform:scale(.84);opacity:0}}
+/* Phantom Command • native windows remain transparent around their perimeter. */
+*{box-sizing:border-box}
+.wheel,.hint,.meter,.buddy button:not(.dismiss){
+  border:1px solid #7cade76b;background:linear-gradient(146deg,#172f53f8,#07172efa 72%);
+  box-shadow:inset 0 1px 1px #d8f3ff29,inset 0 -1px #041732
+}
+.wheel{
+  width:min(95vw,calc(100vh - 46px));
+  background:radial-gradient(circle,#112747 20%,#30517c 20.5%,#08172de8 21%,#122b4cf5 44%,#244770 44.5%,#081b35f5 45%,#0c2142f7)
+}
+.wheel:before,.bearing{position:absolute;pointer-events:none;border-radius:50%}
+.wheel:before{content:'';inset:2%;border:1px dashed #9dd3ff50}
+.bearing{inset:31%;border:2px solid transparent;border-top-color:#70deff;filter:drop-shadow(0 0 5px #47baff88)}
+.wheel button{width:23.4%;height:20%;padding:0 2px;border-radius:23%;gap:3px;color:#d9e9ff;
+  background:linear-gradient(145deg,#234776,#0d2343 88%);box-shadow:inset 0 1px 2px #ffffff22,0 4px 9px #020d2152}
+.wheel button[aria-pressed=true]{background:linear-gradient(135deg,#2368ef,#1041b4);color:#fff;
+  border-color:#6ac5ff;box-shadow:inset 0 1px 3px #ffffff8a,0 0 18px #178bfb6b;transform:translate(-50%,-50%) scale(1.06)}
+.wheel .hub{width:24%;height:24%;border-radius:50%;color:#bee1ff;background:linear-gradient(145deg,#1c3c69,#0d2444)}
+.hub strong{color:white;font-size:clamp(11px,3.3vw,15px);letter-spacing:.03em}
+.hint{min-width:130px;justify-content:center;margin-top:9px;color:#d9e8ff;letter-spacing:.01em}
+.meter{padding:0 21px 0 3px;justify-content:center;line-height:1.16}
+.meter>div{flex:1;min-width:0;text-align:center}
+.meter>div+div{border-left:1px solid #98c8ff47}
+.meter small{color:#bfdaff;font-size:12px;margin-bottom:2px}
+.meter b{font-size:23px}
+.meter[data-tile=ghost] b{font-size:17px}
+.meter em{color:#77d4ff}
+.dismiss{top:3px;right:3px;background:#14274a9e;width:22px;height:22px;padding:0;line-height:1;color:#d9eaff}
+.buddy canvas{width:min(88px,70vh)}
+@media(max-width:355px){.wheel button .crystal-icon{width:26px;height:26px}}
+@media(prefers-reduced-motion:no-preference){.wheel button{transition:transform .14s cubic-bezier(.23,1,.32,1)}}

@@ -58,19 +58,23 @@ interface Options {
   /** LB / RB (standard mapping buttons 4 and 5): step through pages. */
   onPrevPage?: () => void
   onNextPage?: () => void
+  onPrevTool?: () => void
+  onNextTool?: () => void
+  onMenu?: () => void
+  onFavorites?: () => void
   enabled?: boolean
 }
 
 export function useSpatialNav(
   rootRef: RefObject<HTMLElement | null>,
-  { onCancel, onPrevPage, onNextPage, enabled = true }: Options = {},
+  { onCancel, onPrevPage, onNextPage, onPrevTool, onNextTool, onMenu, onFavorites, enabled = true }: Options = {},
 ) {
   useEffect(() => {
     if (!enabled) return
     const root = rootRef.current
     if (!root) return
 
-    const modal = () => root.querySelector<HTMLElement>('[aria-modal="true"]')
+    const modal = () => document.querySelector<HTMLElement>('[aria-modal="true"]')
     const move = (dir: Direction) => {
       const boxes = centres(modal() ?? root)
       if (boxes.length === 0) return
@@ -127,8 +131,8 @@ export function useSpatialNav(
 
     const onKey = (e: KeyboardEvent) => {
       // Never hijack arrows inside a text field or a slider — those own their own arrow keys.
-      const t = e.target as HTMLElement | null
-      const tag = t?.tagName.toLowerCase()
+      // A controller-generated Escape is dispatched on window, not on an element.
+      const tag = e.target instanceof Element ? e.target.tagName.toLowerCase() : ''
       if (tag === 'input' || tag === 'textarea' || tag === 'select') {
         if (e.key === 'Escape' && onCancel) { e.preventDefault(); onCancel() }
         return
@@ -150,7 +154,7 @@ export function useSpatialNav(
     const poll = () => {
       const gp = !document.hidden && document.hasFocus() && Array.from(navigator.getGamepads?.() ?? []).find(Boolean)
       // In diagnostics consume every pad edge, including the release after testing.
-      if (gp && root.querySelector('[data-pad-testing]')) {
+      if (gp && !modal() && root.querySelector('[data-pad-testing]')) {
         gp.buttons.forEach((button, i) => prev.set(i, button.pressed))
         axis.x = gp.axes[0] ?? 0
         axis.y = gp.axes[1] ?? 0
@@ -165,8 +169,13 @@ export function useSpatialNav(
           if (modal()) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
           else onCancel?.()
         }
-        if (edge(4, b(4)) && !modal()) onPrevPage?.()
-        if (edge(5, b(5)) && !modal()) onNextPage?.()
+        const free = !modal() && !b(8)
+        if (edge(4, b(4)) && free) onPrevPage?.()
+        if (edge(5, b(5)) && free) onNextPage?.()
+        if (edge(6, b(6)) && free) onPrevTool?.()
+        if (edge(7, b(7)) && free) onNextTool?.()
+        if (edge(2, b(2)) && free) onMenu?.()
+        if (edge(3, b(3)) && free) onFavorites?.()
         const ax = gp.axes[0] ?? 0
         const ay = gp.axes[1] ?? 0
         if (ay > 0.6 && axis.y <= 0.6) padMove('down')
@@ -179,5 +188,5 @@ export function useSpatialNav(
     }
     raf = requestAnimationFrame(poll)
     return () => { window.removeEventListener('keydown', onKey); cancelAnimationFrame(raf) }
-  }, [rootRef, onCancel, onPrevPage, onNextPage, enabled])
+  }, [rootRef, onCancel, onPrevPage, onNextPage, onPrevTool, onNextTool, onMenu, onFavorites, enabled])
 }

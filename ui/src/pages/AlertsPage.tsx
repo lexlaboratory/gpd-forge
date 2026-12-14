@@ -1,5 +1,5 @@
 // GPD Forge UI — Alerts page. GPL-3.0-or-later.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ActiveAlert, AlertEvent } from '../types'
 import { getAlerts, acknowledgeAlert, acknowledgeAllAlerts, deleteAlert } from '../api'
 import { Segmented, Button, Badge } from '../components'
@@ -52,20 +52,19 @@ export function AlertsPage({ active }: { active: ActiveAlert[] | null }) {
   const [error, setError] = useState(false)
   const [actionError, setActionError] = useState(false)
   const [revision, setRevision] = useState(0)
-  const request = useRef(0)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
-    const id = ++request.current
+    let cancelled = false
     async function refresh() {
       const result = await getAlerts(false, 500).catch(() => null)
-      if (request.current !== id) return
+      if (cancelled) return
       if (result) setItems(result.alerts)
       setError(!result)
       setLoading(false)
       timer = setTimeout(refresh, 5000)
     }
     void refresh()
-    return () => { request.current++; clearTimeout(timer) }
+    return () => { cancelled = true; clearTimeout(timer) }
   }, [revision])
   async function update(action: () => Promise<unknown>) {
     try { await action(); setActionError(false) }

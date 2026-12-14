@@ -1,10 +1,10 @@
 // GPD Forge UI — app shell (multi-page). GPL-3.0-or-later.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AlertSummary, ModeId, ModeInfo, Telemetry } from './types'
 import { getTelemetry, getModeInfo, setMode as apiSetMode, getAlertSummary } from './api'
 import { useDensity } from './hooks/useDensity'
-import { useHashRoute } from './hooks/useHashRoute'
-import { useSpatialNav, CANCEL_EVENT } from './hooks/useSpatialNav'
+import { Rail, Subnav, Directory, Favorites, useNavigation } from './Navigation'
+import { ALL_IDS, labels } from './sections'
 import { useActiveProfile } from './hooks/useActiveProfile'
 import { useToast } from './Toast'
 import { noticeText } from './gameProfile'
@@ -21,7 +21,7 @@ import { CrystalIcon } from './components/CrystalIcon'
 import { PowerPill } from './PowerPill'
 import { MotionPage } from './motion/MotionPage'
 import { useSmartTray } from './smart/state'
-import Studio, {useStudio} from './next/Studio'
+import Studio, {valid} from './next/Studio'
 import {useRecorder} from './next/flight/recorder'
 import {RecapWatcher} from './next/lab/RecapWatcher'
 import {Runtime} from './next/Runtime'
@@ -35,42 +35,14 @@ const ROUTES = {
 } as const
 type PageId = keyof typeof ROUTES
 const PAGE_IDS = Object.keys(ROUTES) as PageId[]
-const PRIMARY: PageId[] = ['dashboard', 'games', 'motion']
-const GROUPS: { title: string; pages: PageId[] }[] = [
-  { title: 'Rendimiento', pages: ['power', 'fan', 'display'] },
-  { title: 'Biblioteca', pages: ['profiles', 'sessions'] },
-  { title: 'Diagnóstico', pages: ['monitor', 'alerts'] },
-  { title: 'Equipo', pages: ['system', 'hardware', 'settings'] },
-]
-
 export function App() {
-  // Hash routing: deep-linkable, browser back/forward works, and a notification or hotkey can open
-  // a specific section. Previously the hash was read once at boot and never written.
-  const [page, navigatePage] = useHashRoute<PageId>(PAGE_IDS, 'dashboard')
-  const {feature,open:studio}=useStudio()
-  const setPage=useCallback((p:PageId)=>{
-    if(new URLSearchParams(location.search).has('forge')) window.dispatchEvent(new CustomEvent('forge-next',{detail:''}))
-    navigatePage(p)
-  },[navigatePage])
   const shellRef = useRef<HTMLDivElement>(null)
   const pageRef = useRef<HTMLDivElement>(null)
-  // Sets data-density on <html>; the tokens do the rest. Settings gets a manual override in the
-  // page redesign.
   useDensity()
-  // Gamepad navigation now covers the whole app, not just the overlay. B / Escape never closes the
-  // main window — it only broadcasts CANCEL_EVENT, which a surface open over the page (the Games
-  // editor, since F1) answers by closing itself. LB/RB step through the sections (wrapping), so
-  // Alerts is one press from the Dashboard instead of ten.
-  const pageNow = useRef(page)
-  pageNow.current = page
-  const stepPage = useCallback((delta: number) => {
-    const i = PAGE_IDS.indexOf(pageNow.current)
-    setPage(PAGE_IDS[(i + delta + PAGE_IDS.length) % PAGE_IDS.length])
-  }, [setPage])
-  const prevPage = useCallback(() => stepPage(-1), [stepPage])
-  const nextPage = useCallback(() => stepPage(1), [stepPage])
-  const cancel = useCallback(() => { window.dispatchEvent(new Event(CANCEL_EVENT)) }, [])
-  useSpatialNav(shellRef, { onCancel: cancel, onPrevPage: prevPage, onNextPage: nextPage })
+  const nav = useNavigation(shellRef)
+  const {route, navigate:setPage} = nav
+  const feature = valid(route) ? route : ''
+  const page = feature ? 'dashboard' : route as PageId
   // "Automatic with notice" (F1): a game profile the daemon just applied is announced with what it
   // actually applied. Warn-toned when part of it was refused, so the refusal is not read as success.
   const toast = useToast()
@@ -115,13 +87,13 @@ export function App() {
   // every single time.
   useEffect(() => {
     const panel = pageRef.current
-    if (document.activeElement?.matches('.forge-tab:focus:not(:focus-visible)') &&
+    if (document.activeElement?.matches(':is(.fx-rail,.fx-sub) button:focus:not(:focus-visible)') &&
         window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
       panel?.animate([{ opacity: 0.5, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
         { duration: 185, easing: 'cubic-bezier(.23,1,.32,1)' })
     }
     panel?.focus({ preventScroll: true })
-  }, [page])
+  }, [route])
 
   useEffect(() => {
     let alive = true
@@ -237,57 +209,20 @@ export function App() {
   const live = connected && !staleS && !noReading && summary?.monitoring && Array.isArray(summary.active)
     ? summary.active : null
   const activeCount = live?.length ?? 0
-  const [expanded, setExpanded] = useState(false)
-  const moreRef = useRef<HTMLButtonElement>(null)
-  const group = GROUPS.find(g => g.pages.includes(page))
-  useEffect(() => {
-    setExpanded(false)
-    window.scrollTo(0, 0)
-  }, [page])
-  useEffect(() => {
-    if (!expanded) return
-    const close = () => { setExpanded(false); moreRef.current?.focus() }
-    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
-    window.addEventListener('keydown', escape)
-    window.addEventListener(CANCEL_EVENT, close)
-    return () => {
-      window.removeEventListener('keydown', escape)
-      window.removeEventListener(CANCEL_EVENT, close)
-    }
-  }, [expanded])
-  function navButton(id: PageId) {
-    return <button key={id} type="button" className="forge-tab"
-        aria-current={!feature && page === id ? 'page' : undefined} data-testid={`nav-${id}`}
-        onClick={() => {
-          setExpanded(false)
-          if (page === id && !feature) pageRef.current?.focus()
-          else setPage(id)
-        }}>
-      <CrystalIcon name={id === 'dashboard' ? 'home' : id} size={24} />
-      <span>{ROUTES[id]}</span>
-      {id === 'alerts' && activeCount > 0 && <span className="forge-count">{activeCount}</span>}
-    </button>
-  }
-
   return (
     <div className="shell" lang="es" ref={shellRef} data-stale={staleS != null || noReading || undefined}>
       <a className="skip-link" href="#main-content" onClick={e => { e.preventDefault(); pageRef.current?.focus() }}>Ir al contenido</a>
+      <Rail {...nav}/>
       <main className="main">
         <header className="topbar">
-          <div className="forge-brand" title="GPD Win 4 · Ryzen AI 9 HX 370" data-testid="device">
-            <img src="/logo.svg" width="30" height="30" alt="" aria-hidden="true" />
-            GPD FORGE
-          </div>
-          <nav className="forge-tabs" aria-label="Secciones">
-            {PRIMARY.map(navButton)}
-            <button type="button" className={`forge-tab ${expanded || group ? 'selected' : ''}`}
-                    ref={moreRef} aria-expanded={expanded} aria-controls="forge-more"
-                    onClick={() => setExpanded(!expanded)}>
-              <CrystalIcon name="settings" size={24} />
-              <span>Ajustes</span>
-              {activeCount > 0 && <span className="forge-count" aria-label={activeCount === 1 ? '1 alerta activa' : `${activeCount} alertas activas`}>{Math.min(activeCount, 99)}</span>}
-            </button>
-          </nav>
+          <button className="fx-burger" aria-label="Todas las funciones" aria-controls="forge-more" aria-expanded={!!nav.menu} onClick={()=>nav.show('all')}>
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><rect x="2" y="2" width="6" height="6" rx="2"/><rect x="12" y="2" width="6" height="6" rx="2"/><rect x="2" y="12" width="6" height="6" rx="2"/><rect x="12" y="12" width="6" height="6" rx="2"/></svg>
+          </button>
+          <h1>{nav.group.label}</h1>
+          <button className="fx-find" aria-label="Buscar función" aria-keyshortcuts="Control+k" onClick={()=>window.dispatchEvent(new Event('forge-search'))}>
+            <svg width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg>
+            <span>Buscar función</span><kbd>Ctrl K</kbd>
+          </button>
           <div className="topbar-right">
             <span className={`conn conn-${connLabel.toLowerCase()}`} data-testid="conn">{connected ? 'En vivo' : 'Sin conexión'}</span>
             {staleS != null && (
@@ -304,33 +239,20 @@ export function App() {
             )}
             <PowerPill tele={connected ? tele : null} />
           </div>
+          <button className="fx-alert" data-testid="nav-alerts" aria-label={activeCount?'Alertas activas '+activeCount:'Alertas'} onClick={()=>setPage('alerts')}>
+            <CrystalIcon name="alerts" size={24}/>
+            {activeCount>0&&<span className="forge-count">{activeCount}</span>}
+          </button>
         </header>
-        <nav id="forge-more" hidden={!expanded} aria-label="Ajustes">
-          {GROUPS.map(g => (
-            <div className="forge-group" key={g.title} role="group" aria-label={g.title}>
-              <h2>{g.title}</h2>
-              {g.pages.map(navButton)}
-            </div>
-          ))}
-          <button className="st-entry" data-testid="studio" onClick={()=>{setExpanded(false);studio('studio')}}><CrystalIcon name="rocket" size={23}/> Estudio</button>
-          <button className="st-entry" data-testid="credits" onClick={()=>{setExpanded(false);studio('credits')}}><CrystalIcon name="bolt" size={23}/> Créditos · Lex Laboratory</button>
-        </nav>
+        <Subnav {...nav}/>
         <Runtime tele={shared.tele} mode={active} navigate={p=>{if(PAGE_IDS.includes(p as PageId))setPage(p as PageId)}}/>
         <RecapWatcher/>
         <SwitchNotice />
         {auto && <p role="alert" className="legacy-auto">El servicio anterior sigue en automático. Elige un perfil manual.</p>}
-        {feature ? null : group ? (
-          <nav className="forge-context" aria-label={group.title}>
-            <span>{group.title}</span>
-            {group.pages.map(id => id === page
-              ? <h1 key={id} aria-current="page">{ROUTES[id]}</h1>
-              : <a key={id} href={`#${id}`}>{ROUTES[id]}</a>)}
-          </nav>
-        ) : <h1 className="forge-sr">{ROUTES[page]}</h1>}
         <span className="forge-sr" data-testid="active-mode">{auto ? 'Auto' : 'Manual'}: {activeMode?.label}</span>
 
         <div key={feature||page} className="page" id="main-content" data-testid={`page-${feature||page}`}
-             ref={pageRef} tabIndex={-1} aria-label={feature?(feature==="credits"?"Créditos":"Estudio"):ROUTES[page]}>
+             ref={pageRef} tabIndex={-1} aria-label={labels[route]}>
           {!connected && (
             <DaemonOfflineBanner
               reason={lastError}
@@ -342,8 +264,8 @@ export function App() {
               offline banner must survive a panel blowing up, so the app degrades to "this section
               failed" instead of an empty window. */}
           <ErrorBoundary resetKey={feature||page}>
-          {feature?<Studio feature={feature} open={studio} tele={shared.tele}/>:<>
-          {page === 'dashboard'  && <DashboardPage {...shared} />}
+          {feature?<Studio feature={feature} open={setPage} tele={shared.tele}/>:<>
+          {page === 'dashboard'  && <DashboardPage {...shared} favorites={<Favorites {...nav}/>} />}
           {page === 'motion'     && <MotionPage profile={active} />}
           {page === 'power'      && <PowerPage />}
           {page === 'fan'        && <FanPage tele={shared.tele} />}
@@ -363,7 +285,8 @@ export function App() {
 
       {/* Outside the ErrorBoundary on purpose: the palette is the escape hatch when a panel has
           failed, so it must not be able to go down with one. */}
-      <CommandPalette navigate={(p) => setPage(p as PageId)} pages={PAGE_IDS} />
+      {nav.menu && <Directory {...nav}/>}
+      <CommandPalette navigate={setPage} pages={ALL_IDS} />
 
       {showWizard && <Wizard onClose={() => setShowWizard(false)} />}
     </div>

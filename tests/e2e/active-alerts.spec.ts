@@ -8,14 +8,14 @@ test('alarms reflect live episodes independently of history, acknowledgement and
   await page.route('**/alerts/summary', r => r.fulfill({ json: { unread: 62, monitoring: true, active } }))
   await page.route('**/alerts?*', r => r.fulfill({ json: { alerts: [] } }))
   await page.goto('/#alerts')
-  await expect(page.locator('.forge-tabs .forge-count')).toHaveText('1')
+  await expect(page.locator('[data-testid="nav-alerts"] .forge-count')).toHaveText('1')
   await expect(page.getByTestId('live-conditions')).toContainText('Temperatura elevada')
   active = [{ ...condition, severity: 'Critica' }, { ...condition, episodeId: 'episode2', key: 'control' }]
-  await expect(page.locator('.forge-tabs .forge-count')).toHaveText('2', { timeout: 8000 })
+  await expect(page.locator('[data-testid="nav-alerts"] .forge-count')).toHaveText('2', { timeout: 8000 })
   await expect(page.getByTestId('live-conditions')).toContainText('sin verificar')
   active = []
   await expect(page.getByTestId('live-conditions')).toContainText('Sin alertas activas', { timeout: 8000 })
-  await expect(page.locator('.forge-tabs .forge-count')).toHaveCount(0)
+  await expect(page.locator('[data-testid="nav-alerts"] .forge-count')).toHaveCount(0)
 })
 
 test('missing live state and history errors are never presented as all clear', async ({ page }) => {
@@ -24,7 +24,7 @@ test('missing live state and history errors are never presented as all clear', a
   await page.route('**/alerts?*', r => r.fulfill({ status: 503, json: {} }))
   await page.goto('/#alerts')
   await expect(page.getByTestId('live-conditions')).toContainText('Estado actual no disponible')
-  await expect(page.locator('.forge-tabs .forge-count')).toHaveCount(0)
+  await expect(page.locator('[data-testid="nav-alerts"] .forge-count')).toHaveCount(0)
   await expect(page.getByText('No se pudo cargar el historial.')).toBeVisible()
   await expect(page.getByTestId('alerts-empty')).toHaveCount(0)
 })

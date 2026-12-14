@@ -1,8 +1,7 @@
 import { openSection } from './pages/navigation'
 // GPD Forge — LB/RB switch pages from a gamepad. GPL-3.0-or-later.
 //
-// On the handheld the sidebar is 12 entries tall (11 before the Games page); reaching Alerts from the Dashboard took ten
-// D-pad presses and a confirm. The shoulder buttons now step through the sections, wrapping.
+// Shoulders follow the visible rail. Triggers follow the current section.
 import { test, expect, type Page } from './fixtures'
 
 /** A fake standard-mapping gamepad whose buttons the test can hold and release. */
@@ -35,28 +34,41 @@ test.describe('Shoulder-button page switching', () => {
 
   test('RB goes to the next section, LB back', async ({ page }) => {
     await tap(page, RB)
+    await expect(page.getByTestId('page-games')).toBeVisible()
+    await tap(page, RB)
     await expect(page.getByTestId('page-power')).toBeVisible()
+    await tap(page, LB)
+    await expect(page.getByTestId('page-games')).toBeVisible()
+  })
+
+  test('triggers traverse the current section, shoulders change sections', async ({page}) => {
+    await openSection(page, 'profiles')
+    await tap(page, 7)
+    await expect(page.getByTestId('page-display')).toBeVisible()
+    await tap(page, 6)
+    await expect(page.getByTestId('page-profiles')).toBeVisible()
     await tap(page, RB)
     await expect(page.getByTestId('page-fan')).toBeVisible()
     await tap(page, LB)
     await expect(page.getByTestId('page-power')).toBeVisible()
   })
 
-  // F1 (2026-09-25): Games sits between Profiles and Monitor, and the shoulders walk the rail's order.
-  test('Games is one RB past Profiles and one LB before Monitor', async ({ page }) => {
-    await openSection(page, 'profiles')
-    await expect(page.getByTestId('page-profiles')).toBeVisible()
+  test('X and Y open the directory and favorites, B dismisses before navigating', async ({page})=>{
     await tap(page, RB)
-    await expect(page.getByTestId('page-games')).toBeVisible()
-    await tap(page, RB)
-    await expect(page.getByTestId('page-monitor')).toBeVisible()
-    await tap(page, LB)
-    await expect(page.getByTestId('page-games')).toBeVisible()
+    for (const i of [2,3]) {
+      await tap(page,i)
+      await expect(page.locator('#forge-more')).toBeVisible()
+      await tap(page,1)
+      await expect(page.locator('#forge-more')).not.toBeVisible()
+      await expect(page.getByTestId('page-games')).toBeVisible()
+    }
+    await tap(page,1)
+    await expect(page.getByTestId('page-dashboard')).toBeVisible()
   })
 
   test('LB on the first section wraps to the last', async ({ page }) => {
     await tap(page, LB)
-    await expect(page.getByTestId('page-alerts')).toBeVisible()
+    await expect(page.getByTestId('page-settings')).toBeVisible()
   })
 })
 

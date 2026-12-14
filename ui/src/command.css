@@ -1,0 +1,47 @@
+.forge-search.palette-scrim{
+  z-index:var(--z-modal);align-items:flex-start;padding:clamp(8px,9dvh,94px) clamp(8px,3vw,24px) 8px;
+}
+.forge-search .palette{
+  display:flex;flex-direction:column;max-width:38rem;max-height:82dvh;min-height:0;
+  border-radius:22px;border:1px solid var(--border-bright);box-shadow:var(--shadow-pop);
+  background:linear-gradient(138deg,#428eff13,transparent 65%),var(--bg-elev);
+}
+.forge-search .palette-input-row{gap:10px;padding:9px 12px 9px 17px}
+.forge-search .palette-prompt{display:flex}
+.forge-search .palette-input{font-size:var(--text-lg);padding:0}
+.forge-search .palette-input::placeholder,.forge-search .palette-empty{color:var(--text-dim)}
+.forge-search .search-close{
+  background:var(--secondary-inset);color:var(--text);border-radius:14px;min-width:42px;
+  min-height:42px;border:1px solid var(--border);font-size:22px;cursor:pointer;line-height:1;
+}
+.forge-search .palette-list{min-height:0;max-height:55dvh;scrollbar-gutter:stable;padding:6px}
+.forge-search .palette-list .palette-item{
+  display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,38%) auto;
+  align-items:center;min-height:50px;padding:7px 12px;gap:2px 12px;
+  border-radius:13px;border:1px solid transparent;
+}
+.forge-search .palette-title{font-size:var(--text-md);font-weight:600}
+.forge-search .palette-hint{font-size:var(--text-xs);text-align:right;white-space:normal;color:var(--text-dim)}
+.forge-search .palette-list .palette-item.on{
+  background:linear-gradient(108deg,#4e97ff28,#4785ff12),var(--accent-soft);border-color:var(--accent);
+}
+.forge-search .palette-list .palette-item:focus-visible{outline-offset:-3px}
+.forge-search .search-action{color:var(--accent);font-weight:650;font-size:var(--text-xs)}
+.forge-search [data-testid^=palette-go-] .search-action{font-size:22px;line-height:1}
+.forge-search .search-info{
+  color:var(--text-dim);font-size:var(--text-xs);padding:11px 16px;border-top:1px solid var(--border);overflow-wrap:anywhere;
+}
+@media(max-width:520px){
+  .forge-search .palette-list .palette-item{grid-template-columns:auto minmax(0,1fr) auto;column-gap:9px;padding:8px}
+  .forge-search .palette-item .crystal-icon{grid-row:1/span 2}
+  .forge-search .palette-item .palette-hint{text-align:left;grid-row:2;grid-column:2}
+  .forge-search .palette-item .search-action{grid-column:3;grid-row:1/span 2}
+  .forge-search .palette-list{scrollbar-gutter:auto}
+  .forge-search .palette-input-row{padding:6px 8px 6px 12px}
+}
+@media(max-height:500px){
+  .forge-search.palette-scrim{padding-block:6px}
+  .forge-search .palette{max-height:calc(100dvh - 12px)}
+  .forge-search .palette-list{max-height:none}
+  .forge-search .search-info{padding-block:6px}
+}

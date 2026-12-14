@@ -35,7 +35,12 @@ function Compass(){
   let timer=0,prev=true,last=-1
   function key(e:KeyboardEvent){
    if(e.key==='Escape')back()
-   if(e.key.startsWith('Arrow')){e.preventDefault();select((chosen.current+(['ArrowUp','ArrowLeft'].includes(e.key)?list.length-1:1))%list.length)}
+   if(e.key.startsWith('Arrow')){
+    e.preventDefault()
+    const next=(chosen.current+(['ArrowUp','ArrowLeft'].includes(e.key)?list.length-1:1))%list.length
+    select(next)
+    document.querySelectorAll<HTMLButtonElement>('.wheel [aria-pressed]')[next]?.focus({preventScroll:true})
+   }
    if(e.key==='Enter'&&document.activeElement===document.body)go(chosen.current)
   }
   function tick(){
@@ -58,6 +63,7 @@ function Compass(){
   return()=>{cancelAnimationFrame(timer);window.removeEventListener('keydown',key);window.removeEventListener('storage',sync)}
  },[prefs,back,go,list])
  return <main className="orbit"><div className="wheel">
+ <span aria-hidden="true" className="bearing" style={{transform:'rotate('+index*360/list.length+'deg)'}}/>
  <button className="hub" onClick={back} aria-label={section?'Volver':'Cerrar'}><strong>{wheel[section]||'FORGE'}</strong><small>B · {section?'Volver':'Cerrar'}</small></button>
  {list.map((k,i)=><button key={i} aria-pressed={index===i} onPointerEnter={()=>select(i)} onFocus={()=>select(i)} onClick={()=>go(i)} style={{left:50+37*Math.sin(i*2*Math.PI/list.length)+'%',top:50-37*Math.cos(i*2*Math.PI/list.length)+'%'}}>
  <CrystalIcon name={icons[k]} size={34}/>{titles[k]}</button>)}</div>
@@ -90,7 +96,7 @@ function Tile(){
  drawIcon(canvas,{style:'nilo',mood:!t?'offline':hot?'hot':!t.acConnected?'battery':t.fps?'game':'idle',accent:!t?'#9eacc2':hot?'#ff8561':'#5cffe9',fraction:0,value:''})
  },[t])
  const pet=id==='pet'
- return <div className={pet?'buddy':'meter'} style={{opacity:id==='ghost'?prefs.opacity/100:1}} onPointerDown={e=>{if(e.button===0&&!(e.target as HTMLElement).closest('button'))cmd('drag')}}>
+ return <div className={pet?'buddy':'meter'} data-tile={id} style={{opacity:id==='ghost'?prefs.opacity/100:1}} onPointerDown={e=>{if(e.button===0&&!(e.target as HTMLElement).closest('button'))cmd('drag')}}>
  {pet?<><canvas ref={ref} width="192" height="192"/><button onClick={()=>cmd('open','nilo')}>Nilo · {t?.cpuTempC??'—'}°</button></>:(id==='ghost'?prefs.fields:[id]).map(k=>{
  const [label,key,unit]=metrics[k]||metrics.cpu,v=t?.[key]
  return <div key={k}><small>{label}</small><b>{typeof v==='number'?v.toFixed(k==='watts'?1:0):'—'} <em>{unit}</em></b></div>

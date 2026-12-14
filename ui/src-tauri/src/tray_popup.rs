@@ -47,14 +47,42 @@ pub enum Action {
     Quick,
     Quit,
     Hide,
+    Shortcut(String),
+}
+
+// The tray may only open known Studio pages. Never evaluate an argument
+// supplied by the webview, even if it looks like a valid JavaScript string.
+fn studio_page(id: &str) -> Option<&'static str> {
+    [
+        "lab",
+        "mission",
+        "silent",
+        "passport",
+        "recap",
+        "challenges",
+        "box",
+        "replay",
+        "sense",
+        "time",
+        "dna",
+        "nilo",
+        "thermal",
+        "input",
+        "link",
+        "compass",
+        "ghost",
+        "widgets",
+        "pet",
+        "dock",
+    ]
+    .into_iter()
+    .find(|page| *page == id)
 }
 
 pub fn open_settings(app: &AppHandle) {
     super::show_main_window(app);
     if let Some(main) = app.get_webview_window("main") {
-        let _ = main.eval(
-            "location.hash='settings'; window.dispatchEvent(new Event('forge-icon-settings'));",
-        );
+        let _ = main.eval("window.dispatchEvent(new Event('forge-icon-settings'));");
     }
 }
 
@@ -67,6 +95,17 @@ pub async fn tray_action(window: WebviewWindow, name: Action) -> Result<(), Stri
     let app = window.app_handle();
     match name {
         Action::Open => super::show_main_window(app),
+        Action::Shortcut(id) => {
+            let page = studio_page(&id).ok_or("Unknown Studio page")?;
+            super::show_main_window(app);
+            let main = app
+                .get_webview_window("main")
+                .ok_or("Console unavailable")?;
+            main.eval(format!(
+                "window.dispatchEvent(new CustomEvent('forge-next',{{detail:'{page}'}}));"
+            ))
+            .map_err(|error| error.to_string())?;
+        }
         Action::Settings => open_settings(app),
         Action::Quick => super::quick_panel::toggle(app.clone()),
         Action::Quit => app.exit(0),
@@ -143,6 +182,17 @@ pub(super) fn axis(cursor: f64, start: i32, length: u32, logical: f64, scale: f6
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcuts_only_open_known_pages() {
+        assert!(matches!(
+            serde_json::from_str::<Action>(r#"{"shortcut":"lab"}"#),
+            Ok(Action::Shortcut(id)) if studio_page(&id) == Some("lab")
+        ));
+        for id in ["", "quit", "power", "lab' + '", "thermal\n"] {
+            assert!(studio_page(id).is_none());
+        }
+    }
 
     #[test]
     fn aligns_above_taskbar_with_scaled_gap_on_secondary_screen() {

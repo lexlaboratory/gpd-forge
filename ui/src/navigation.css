@@ -1,0 +1,91 @@
+.shell:has(.fx-rail) {
+  display:grid; grid-template-columns:186px minmax(0,1fr); padding:0 24px 0 0; gap:24px;
+  --fx-line:1px solid var(--border);
+  --fx-pane:color-mix(in srgb,var(--bg-elev) 74%,transparent);
+}
+.fx-rail,.fx-sub,.fx-favorites,.fx-menu,.shell .topbar { color:var(--text) }
+:is(.fx-rail,.fx-sub,.fx-favorites,.fx-menu,.topbar) button {
+  display:flex; align-items:center; justify-content:flex-start; gap:9px; min-height:44px;
+  border:1px solid transparent; color:inherit; background:transparent; padding:6px 10px; border-radius:13px;
+  font:550 var(--text-sm) var(--font-body); cursor:pointer; text-align:left;
+  transition:background-color 160ms ease-out, transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+:is(.fx-rail,.fx-sub,.fx-favorites,.fx-menu,.topbar) button:enabled:hover { background-color:var(--accent-soft); border-color:var(--border-bright) }
+:is(.fx-rail,.fx-sub,.fx-favorites,.fx-menu,.topbar) button:enabled:active { transform:scale(.97) }
+:is(.fx-rail,.fx-sub,.fx-favorites,.fx-menu,.topbar) button:focus-visible { outline:3px solid var(--accent); outline-offset:-3px }
+.fx-rail {
+  display:flex; flex-direction:column; position:sticky; top:0; height:100dvh; overflow:auto;
+  gap:5px; padding:14px 9px; background:var(--fx-pane); border-right:var(--fx-line); scrollbar-width:thin;
+}
+.fx-rail>* { flex-shrink:0 }
+.fx-brand { display:flex; align-items:center; gap:10px; min-height:46px; padding:0 9px; margin-bottom:22px; letter-spacing:-.03em }
+.shell .fx-rail button:not([aria-current]) { color:var(--text-dim); overflow-wrap:anywhere }
+.fx-rail button[aria-current],.fx-menu button[aria-current],.fx-menu button[aria-pressed=true] {
+  color:white; background:var(--forge-blue); box-shadow:var(--forge-glow);
+}
+.fx-rail button[aria-current] svg { filter:brightness(0) invert(1) }
+.fx-rail .fx-nilo { margin-top:auto; border-top:var(--fx-line); border-radius:0; padding-top:14px }
+.fx-nilo canvas { width:32px; height:32px }
+.shell .main .topbar {
+  display:flex; align-items:center; gap:8px; padding:12px 0; min-height:70px;
+  border:none; background:none; box-shadow:none; flex-wrap:wrap;
+}
+.shell .topbar h1 { font:750 clamp(1.25rem,2.2vw,1.75rem) var(--font-display); letter-spacing:-.04em; margin:0 auto 0 0 }
+.shell .topbar button { min-width:44px; justify-content:center; padding:5px }
+.shell .topbar .fx-find { background:var(--fx-pane); border:var(--fx-line); color:var(--text-dim); padding:6px 12px }
+.fx-find kbd { border:var(--fx-line); padding:2px 6px; border-radius:6px; font:inherit; font-size:.85em; margin-left:14px }
+.fx-alert { position:relative }
+.fx-alert .forge-count { position:absolute; top:0; right:0 }
+.fx-sub { display:flex; flex-wrap:wrap; gap:2px; border-bottom:var(--fx-line); padding-bottom:6px; margin-bottom:10px }
+.fx-sub button { color:var(--text-dim); padding:6px 9px }
+.fx-sub button[aria-current] { color:var(--accent); background:var(--accent-soft); border-color:var(--border) }
+.shell .main .page { container-type:inline-size; padding:0 0 20px; width:100%; max-width:none }
+.fx-favorites header,.fx-menu header { display:flex; align-items:center; gap:5px }
+.fx-favorites h2,.fx-menu h2 { margin:0 auto 0 0; font:700 1.2rem var(--font-display); letter-spacing:-.03em }
+.fx-favorites header button { color:var(--accent) }
+.fx-favorites>div { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px }
+.shell .fx-favorites>div button { background:var(--glass); border:var(--fx-line); border-radius:17px; box-shadow:var(--depth); min-height:64px; overflow-wrap:anywhere }
+.fx-favorites button span,.fx-columns button span { margin-left:auto; color:inherit; font-size:1.35em }
+.fx-scrim { position:fixed; inset:0; z-index:1000; display:grid; place-items:center; background:#00091e9c; padding:12px; backdrop-filter:blur(10px) }
+#forge-more.fx-menu:not([hidden]) {
+  display:block; margin:0; width:min(100%,960px); max-height:calc(100dvh - 24px); overflow:auto;
+  padding:0 14px 14px; background:var(--bg-elev); border:var(--fx-line); scroll-padding-top:76px;
+}
+.fx-menu header { position:sticky; top:0; background:var(--bg-elev); padding:10px 0; border-bottom:var(--fx-line); z-index:1 }
+.fx-menu header button,.fx-menu .fx-picked button { background:var(--accent-soft); min-width:44px; justify-content:center }
+.fx-menu header button:last-child { font-size:1.4rem }
+.fx-columns { columns:4 190px; column-gap:14px }
+.fx-columns section { break-inside:avoid; padding-top:15px }
+.fx-columns h3 { font:650 .89rem var(--font-body); color:var(--accent); margin:4px 10px }
+.fx-columns button { width:100%; margin:2px 0 }
+.fx-columns button:disabled { opacity:.56; cursor:default }
+.fx-picked { display:flex; flex-wrap:wrap; gap:5px }
+.fx-picked p { width:100%; margin:12px 0; color:var(--text-dim) }
+@container(max-width:720px) { .fx-favorites>div { grid-template-columns:1fr 1fr; gap:8px } }
+@container(max-width:365px) { .fx-favorites>div { grid-template-columns:1fr } }
+@media(max-width:1049px) {
+  .shell:has(.fx-rail) { grid-template-columns:68px minmax(0,1fr); gap:14px; padding:0 14px 0 8px }
+  .fx-rail { height:calc(100dvh - 16px); top:8px; padding:8px 5px; border:var(--fx-line); border-radius:23px; box-shadow:var(--depth) }
+  .fx-brand strong,.fx-rail button span { display:none }
+  .shell .fx-rail button,.fx-brand { justify-content:center; margin-bottom:0 }
+  .fx-find kbd { display:none }
+}
+@media(max-width:820px) {
+  .shell:has(.fx-rail) { display:block; padding:0 10px }
+  .fx-rail { display:none }
+  .shell .main .topbar { min-height:58px; padding:6px 0; gap:4px }
+  .fx-find span { display:none }
+  .shell .topbar .fx-find { padding:4px }
+}
+@media(max-width:600px) {
+  .shell .topbar .topbar-right { order:5; width:100%; justify-content:flex-start; flex-wrap:wrap }
+  .shell .topbar h1 { font-size:1.1rem }
+  .fx-menu header button { padding:5px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .fx-favorites>div button:hover { transform:translateY(-2px) }
+  .fx-nilo:hover canvas { transform:rotate(-9deg); transition:transform .2s ease-out }
+}
+@media(forced-colors:active) {
+  .shell button:is([aria-current],[aria-pressed=true]) { border:2px solid Highlight }
+}

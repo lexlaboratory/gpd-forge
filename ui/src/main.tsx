@@ -6,6 +6,7 @@ import { ToastProvider } from './Toast'
 import './styles.css'
 import './liquid.css'
 import './pages/secondary.css'
+import './navigation.css'
 
 // Native Windows uses Mica under the webview. Browsers retain the opaque backdrop.
 if ('__TAURI_INTERNALS__' in window) document.documentElement.dataset.native = 'true'

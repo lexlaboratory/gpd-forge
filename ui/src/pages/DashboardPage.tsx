@@ -1,5 +1,5 @@
 // GPD Forge — compact manual controls. GPL-3.0-or-later.
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { cpuBand } from '../cpuBand'
 import type { AiInfo, InferenceHold, ModeId, PowerSourceConfig, TuneGoal, TunerInfo } from '../types'
 import {
@@ -14,12 +14,11 @@ import { StandbyPanel } from '../StandbyPanel'
 import { AdvisorCard } from '../AdvisorCard'
 import { reading, staleSeconds, unsampled, tdpInForce, tdpVerifiedNow, type Shared, type TdpWrite } from './shared'
 import { BatteryBudgetCard } from './SystemPage'
-import './dashboard.css'
 import './cpu-band.css'
 import { MotionHero } from '../motion/MotionHero'
 import { PowerMeter } from '../PowerMeter'
-import './cockpit.css'
 import { ThermalGuard } from './ThermalGuard'
+import './dashboard.css'
 
 const MAX_TDP_W = 40
 const MAX_CPU_C = 100
@@ -73,9 +72,12 @@ function Adjust({ id, label, note, value, min, max, disabled, commit }: AdjustPr
   const [draft, setDraft] = useState<number | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>()
   const current = draft ?? value
-  const locked = disabled || current == null
+  const locked = disabled || value == null
   const unit = id === 'tdp' ? ' W' : ' %'
-  useEffect(() => () => clearTimeout(timer.current), [])
+  useLayoutEffect(() => {
+    if (locked) setDraft(null)
+    return () => clearTimeout(timer.current)
+  }, [locked])
   const adjust = (next: number) => {
     clearTimeout(timer.current)
     setDraft(next)
@@ -83,28 +85,32 @@ function Adjust({ id, label, note, value, min, max, disabled, commit }: AdjustPr
       void commit(next).finally(() => setDraft(null))
     }, 150)
   }
+  const slider = <input aria-label={label} type="range" data-testid={id + '-slider'} min={min} max={max}
+    value={current ?? min} disabled={locked} aria-valuetext={current == null ? 'Sin lectura' : current + unit}
+    style={{ '--fill': Math.max(0, ((current ?? min) - min) * 100 / (max - min)) + '%' } as CSSProperties}
+    onChange={e => adjust(Number(e.target.value))} />
   return (
     <div className="dc-row dc-adjust">
       <div className="dc-label">
-        <CrystalIcon name={id === 'tdp' ? 'bolt' : 'fan'} size={23} />
-        <div>{label}<small data-testid={id + '-badge'}>{draft != null ? 'Solicitando…' : note}</small></div>
+        {id==='fan' && <CrystalIcon name="fan" size={23} />}
+        <div>{id==='tdp'?'Límite de TDP':label}<small data-testid={id + '-badge'}>{draft != null ? 'Solicitando…' : note}</small></div>
       </div>
-      <input aria-label={label} type="range" data-testid={id + '-slider'} min={min} max={max}
-        value={current ?? min} disabled={locked} aria-valuetext={current == null ? 'Sin lectura' : current + unit}
-        style={{ '--fill': Math.max(0, ((current ?? min) - min) * 100 / (max - min)) + '%' } as CSSProperties}
-        onChange={e => adjust(Number(e.target.value))} />
+      {id==='fan' && slider}
       <div className="dc-step">
-        <button aria-label={'Reducir ' + label} data-testid={id + '-dec'} disabled={locked || current! <= min}
+        <button type="button" aria-label={'Reducir ' + label} data-testid={id + '-dec'} disabled={locked || current! <= min}
           onClick={() => adjust(current! - 1)}>−</button>
-        <output data-testid={id + '-value'}>{current == null ? '--' : current + unit}</output>
-        <button aria-label={'Aumentar ' + label} data-testid={id + '-inc'} disabled={locked || current! >= max}
+        <output data-testid={id + '-value'}>{current == null ? '--' : <>{current}<span>{unit}</span></>}</output>
+        <button type="button" aria-label={'Aumentar ' + label} data-testid={id + '-inc'} disabled={locked || current! >= max}
           onClick={() => adjust(current! + 1)}>+</button>
       </div>
+      {id==='tdp' && <div className="dc-limits"><span>{min} W</span>{slider}<span>{max} W</span></div>}
     </div>
   )
 }
 
-export function DashboardPage({ tele, active, pickMode }: Shared) {
+const visit = (detail:string) => window.dispatchEvent(new CustomEvent('forge-next',{detail}))
+
+export function DashboardPage({ tele, active, pickMode, favorites }: Shared & {favorites?: ReactNode}) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const writing = useRef(false)
@@ -197,51 +203,63 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
 
   return (
     <div className="dc">
-      <section className="dc-glass dc-hero" aria-label="Telemetría">
-        <div className="dc-instruments">
-          <div className="dc-identity">
-            <h2>GPD WIN <em>4</em></h2>
-            {tele && <span>{presets.find(([id]) => id === active)?.[1] ?? 'Desconocido'}</span>}
+      <section className="dc-hero" aria-label="Telemetría">
+        <div className="dc-glass dc-showcase">
+          <div className="dc-device">
+            <div className="dc-identity">
+              <h2><button type="button" title="Abrir giroscopio" onClick={()=>visit('motion')}>GPD WIN 4 <span aria-hidden="true">›</span></button></h2>
+              {tele && <span>{presets.find(([id]) => id === active)?.[1] ?? 'Desconocido'}</span>}
+            </div>
+            <div className="handheld"><MotionHero profile={active} /></div>
           </div>
+          <section className="dc-manual" aria-label="Control manual">
+            <div className="dc-head">
+              <h2>Potencia manual</h2>
+              <ThermalGuard guardian={guardian} sensor={cpu != null} online={!!fresh} busy={busy}
+                limit={verified && tdpInfo?.owner === 'thermal-guardian' ? tdpInfo.observedStapmW : null}
+                protect={protect} />
+            </div>
+            <Adjust key={active} id="tdp" label="TDP" min={5} max={MAX_TDP_W} value={tdp}
+              disabled={locked || tdpPending || !!guardian?.throttling}
+              note={!fresh ? 'Sin conexión' : tdpInfo?.writing ? 'Aplicando…' : tdpInfo?.stale ? 'Lectura antigua' : tdp == null ? 'Reintentando…' : tdpInForce(tdpInfo) == null ? 'Objetivo · sin verificar' : verified ? 'Verificado' : tdpInfo?.owner === 'power-source' ? 'Por energía · sin verificar' : 'Sin verificar'}
+              commit={next => change(async () => {
+                const result = await setTdp(next)
+                setWrite({ verified: result.verified, atMs: Date.now() })
+              })} />
+            <section className="dc-presets" aria-label="Perfiles manuales">
+              {presets.slice(0, 4).map(profile)}
+            </section>
+          </section>
+        </div>
+        <div className="dc-glass dc-instruments">
           <PowerMeter tele={fresh} />
         </div>
-        <div className="handheld"><MotionHero profile={active} /></div>
-        <div className="dc-sensors">
-          <div data-testid="stat-cpu" data-cpu-band={band} title={title}>
-            <CrystalIcon name="temp" size={31} />
+        <div className="dc-glass dc-sensors">
+          <button type="button" data-testid="stat-cpu" data-cpu-band={band} title={title} onClick={()=>visit('thermal')}>
+            <i><CrystalIcon name="temp" size={26} /></i>
             <span>CPU <b>{label}</b></span>
             <strong>{reading(cpu)}<small> °C</small></strong>
-          </div>
-          <div data-testid="stat-fan">
-            <div className="dc-rotor" style={{ '--rotor-period': 4800 / Math.max(1000, rpm ?? 0) + 's' } as CSSProperties}>
-              <CrystalIcon name="fan" size={32} className={rpm && rpm > 0 ? 'is-spinning' : ''} />
-            </div>
+          </button>
+          <button type="button" data-testid="stat-fan" onClick={()=>visit('fan')}>
+            <i style={{ '--rotor-period': 4800 / Math.max(1000, rpm ?? 0) + 's' } as CSSProperties}>
+              <CrystalIcon name="fan" size={26} className={rpm && rpm > 0 ? 'is-spinning' : ''} />
+            </i>
             <span>Ventilador</span>
             <strong>{reading(rpm)}<small> RPM</small></strong>
-          </div>
-          <div className="dc-fps">
-            <CrystalIcon name="speed" size={31} />
+          </button>
+          <button type="button" data-testid="dc-battery" onClick={()=>visit('dna')}>
+            <i><CrystalIcon name="battery" size={26} /></i>
+            <span>Batería</span>
+            <strong>{reading(fresh?.batteryPct)}<small> %</small></strong>
+          </button>
+          {fresh?.fps!=null && <button type="button" className="dc-fps" onClick={()=>visit('monitor')}>
+            <i><CrystalIcon name="speed" size={26} /></i>
             <span>Fluidez</span>
-            <strong>{reading(fresh?.fps)}<small> FPS</small></strong>
-          </div>
+            <strong>{reading(fresh.fps)}<small> FPS</small></strong>
+          </button>}
         </div>
       </section>
-      <section className="dc-glass dc-presets" aria-label="Perfiles manuales">
-        {presets.slice(0, 4).map(profile)}
-      </section>
-      <div className="dc-primary">
-        <section className="dc-glass dc-controls" aria-label="Control manual">
-          <Adjust key={active} id="tdp" label="TDP" min={5} max={MAX_TDP_W} value={tdp} disabled={locked}
-            note={!fresh ? 'Sin conexión' : tdpInfo?.writing ? 'Aplicando…' : tdpInfo?.stale ? 'Lectura antigua' : tdp == null ? 'Reintentando…' : tdpInForce(tdpInfo) == null ? 'Objetivo · sin verificar' : verified ? 'Verificado' : tdpInfo?.owner === 'power-source' ? 'Por energía · sin verificar' : 'Sin verificar'}
-            commit={next => change(async () => {
-              const result = await setTdp(next)
-              setWrite({ verified: result.verified, atMs: Date.now() })
-            })} />
-        </section>
-        <ThermalGuard guardian={guardian} sensor={cpu != null} online={!!fresh} busy={busy}
-          limit={verified && tdpInfo?.owner === 'thermal-guardian' ? tdpInfo.observedStapmW : null}
-          protect={protect} />
-      </div>
+      {favorites}
       <details className="dc-secondary" open>
         <summary>Ventilación, gráficos y alimentación</summary>
         <div className="dc-extras">

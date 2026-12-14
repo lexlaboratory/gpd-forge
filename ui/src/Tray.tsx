@@ -10,9 +10,55 @@ import './tokens.css'
 import './tray.css'
 import { PowerMeter } from './PowerMeter'
 
-type Action = 'settings' | 'open' | 'quick' | 'quit' | 'hide'
+type Action = 'settings' | 'open' | 'quick' | 'quit' | 'hide' | {shortcut:string}
 declare global {
   interface Window { __forgeTray?: { visible?: boolean; action(name: Action): void } }
+}
+
+// Labels are intentionally short on a tray button. Keep full accessible names.
+const destinations:Record<string,[string,string,string]>={
+  lab:['Lab','Forge Lab','speed'], mission:['Misión','Battery Mission','battery'],
+  silent:['Silencio','Silent Gaming','moon'], passport:['Juegos','Passport','games'],
+  recap:['Sesión','Session Recap','chart'], challenges:['Retos','Retos','rocket'],
+  box:['Caja','Black Box','shield'], replay:['Replay','Replay','sessions'],
+  sense:['Sense','Forge Sense','temp'], time:['Historial','Time Machine','profiles'],
+  dna:['Salud','Battery DNA','leaf'], nilo:['Nilo','Nilo AI','cpu'],
+  thermal:['Vista 3D','Thermal Vision','hardware'], input:['Mando','Input Studio','console'],
+  link:['Link','Forge Link','plug'], compass:['Radial','Compass','motion'],
+  ghost:['HUD','Ghost Overlay','display'], widgets:['Widgets','Widgets','sliders'],
+  pet:['Mascota','Nilo Desktop','bolt'], dock:['Dock','Forge Dock','plug'],
+}
+const shortcutsKey='forge.tray.shortcuts.v1'
+function readShortcuts():string[]{
+  try{
+    const ids=JSON.parse(localStorage.getItem(shortcutsKey)??'null')
+    if(Array.isArray(ids)&&ids.length===3&&new Set(ids).size===3&&
+      ids.every(id=>typeof id==='string'&&Object.prototype.hasOwnProperty.call(destinations,id)))return ids
+  }catch{/* Keep the menu usable even when local storage is unavailable. */}
+  return ['lab','box','link']
+}
+
+function Editor({done}:{done:()=>void}){
+  const [draft,update]=useState(readShortcuts)
+  const [failed,fail]=useState(false)
+  function save(){
+    try{localStorage.setItem(shortcutsKey,JSON.stringify(draft));done()}
+    catch{fail(true)}
+  }
+  return <section className="shortcut-editor" aria-label="Accesos de Estudio">
+    <strong>Accesos de Estudio</strong>
+    {draft.map((id,i)=><label key={i}>
+      <CrystalIcon name={destinations[id][2]} size={24}/>Acceso {i+1}
+      <select value={id} autoFocus={!i} onChange={e=>{
+        const next=e.target.value
+        update(draft.map((other,j)=>j===i?next:other===next?id:other))
+      }}>
+        {Object.entries(destinations).map(([value,[,name]])=><option key={value} value={value}>{name}</option>)}
+      </select>
+    </label>)}
+    <small role="status">{failed?'No se pudieron guardar los accesos.':'Si eliges uno repetido, cambia de lugar.'}</small>
+    <div><button onClick={done}>Cancelar</button><button onClick={save}>Guardar</button></div>
+  </section>
 }
 
 async function readTray() {
@@ -36,12 +82,23 @@ function Tray() {
   const [status, setStatus] = useState('Conectando')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [editing, edit] = useState(false)
+  const [pins, pin] = useState(readShortcuts)
+  const editButton = useRef<HTMLButtonElement>(null)
+  function done() {
+    pin(readShortcuts())
+    edit(false)
+    requestAnimationFrame(()=>editButton.current?.focus())
+  }
   const writing = useRef(false)
   useEffect(() => {
-    function hide() { setSession(0); setData(null) }
+    function hide() { setSession(0); setData(null); edit(false) }
     function show() { syncTheme(); setData(null); setNotice(''); setStatus('Conectando'); setSession(s => s + 1) }
     function key(e: KeyboardEvent) {
-      if (e.key === 'Escape') window.__forgeTray?.action('hide')
+      if (e.key === 'Escape') {
+        if(editing)done()
+        else window.__forgeTray?.action('hide')
+      }
     }
     window.addEventListener('forge-tray-show', show)
     window.addEventListener('forge-tray-hide', hide)
@@ -53,7 +110,7 @@ function Tray() {
       window.removeEventListener('storage', syncTheme)
       window.removeEventListener('keydown', key)
     }
-  }, [])
+  }, [editing])
 
   useEffect(() => {
     if (!session || busy) return
@@ -125,6 +182,7 @@ function Tray() {
       <PowerMeter compact tele={tele} />
       <div><CrystalIcon name="fan" /> Ventilador<strong>{reading(tele?.fanRpm)} <small>RPM</small></strong></div>
     </section>
+    {editing?<Editor done={done}/>:<>
     <section className="tdp">
       <div>TDP<small aria-live="polite">{note}</small></div>
       <button aria-label="Bajar TDP 1 W" disabled={locked || !verified || watts <= 5} onClick={() => verified && change(watts - 1)}>−</button>
@@ -138,6 +196,15 @@ function Tray() {
           <CrystalIcon name={['leaf','games','balance','rocket'][i]} size={21} />{label}
         </button>)}
     </section>
+    <nav className="pins" aria-label="Accesos de Estudio">
+      {pins.map(id=>{
+        const [label,full,icon]=destinations[id]
+        return <button key={id} disabled={!shell} aria-label={full} title={full}
+          onClick={()=>window.__forgeTray?.action({shortcut:id})}><CrystalIcon name={icon} size={20}/>{label}</button>
+      })}
+      <button ref={editButton} aria-label="Editar accesos de Estudio" title="Editar accesos" onClick={()=>edit(true)}>•••</button>
+    </nav>
+    </>}
     <footer>
       <button disabled={!shell} onClick={() => window.__forgeTray?.action('open')}>Abrir consola</button>
       <button disabled={!shell} onClick={() => window.__forgeTray?.action('quick')}><CrystalIcon name="sliders" size={19} />Panel rápido</button>
