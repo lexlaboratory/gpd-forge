@@ -6,8 +6,8 @@
   --edge: 1px solid #ffffffcd;
   --track: #acc5ed;
   --primary: linear-gradient(165deg,#1676fa,#083be6);
-  container-type: inline-size;
-  width: min(100%, 720px);
+  container: dashboard / inline-size;
+  width: 100%;
   margin-inline: auto;
   color: var(--ink);
   font-size: .875rem;
@@ -15,39 +15,27 @@
   font-variant-numeric: tabular-nums;
   display: grid;
   grid-template-columns: minmax(0,1fr);
-  gap: 9px;
+  gap: 10px;
 }
 :root[data-theme=dark] .dc {
   --ink: #ecf6ff;
   --hint: #b7cdf6;
-  --glass: linear-gradient(120deg,#233965d4,#0e2149e0);
+  --glass: linear-gradient(122deg,#152e51e0,#091c39f2);
   --ice: #293d67;
-  --edge: 1px solid #bbdbff47;
+  --edge: 1px solid #a2caff35;
   --track: #526897;
 }
 .dc-glass {
   background: var(--glass);
   border-radius: 18px;
   border: var(--edge);
-  box-shadow: inset 0 1px 3px #ffffff30, 0 4px 10px #144ec312;
+  box-shadow: inset 0 1px 1px #ffffff22, 0 4px 10px #144ec312;
 }
-.dc-hero {
-  display: grid;
-  grid-template-columns: .85fr 1fr 1.18fr auto;
-  align-items: center;
-  padding: 10px 3%;
-  background: radial-gradient(ellipse at 95% 75%, #22dfef47, transparent 36%), var(--glass);
-}
-.dc-instruments span, .dc-glass button, .dc-label, .dc-source label, .dc-step, .dc-cap, .dc-presets {
+.dc-glass button, .dc-label, .dc-source label, .dc-step, .dc-cap, .dc-presets {
   display: flex;
   align-items: center;
   gap: 5px;
 }
-.dc-instruments span { font-size: .8rem; min-height: 22px }
-.dc-instruments strong { display: block; font-size: clamp(1.3rem,6cqi,2rem); letter-spacing: -.045em }
-.dc-instruments small { font-size: .58em; letter-spacing: 0 }
-.dc-hero [data-tone=warn] strong { color: var(--warn) }
-.dc-hero [data-tone=danger] strong { color: var(--danger) }
 .dc-glass button, .dc-source select, .dc-clock {
   font: inherit;
   color: inherit;
@@ -98,7 +86,7 @@
 :root[data-density=pad] .shell .dc .dc-step button { min-width: 44px; min-height: 44px }
 .dc-adjust input[type=range] { min-width: 0; height: 36px }
 .dc-adjust input[type=range]::-webkit-slider-runnable-track {
-  background: linear-gradient(to right,#105efd var(--fill),var(--track) var(--fill));
+  background: linear-gradient(90deg,#1452fa,#39b7ff) left / var(--fill) 100% no-repeat, var(--track);
   height: 8px;
 }
 .dc-adjust input[type=range]::-webkit-slider-thumb {
@@ -137,28 +125,21 @@
   .dc-glass button:active:not(:disabled) { transform: scale(.96) }
 }
 @container (max-width: 420px) {
-  .dc-presets button { flex-direction: column; font-size: .75rem; padding-inline: 1px }
+  .dc-presets button { font-size: .8rem; padding-inline: 1px }
   .dc-row { grid-template-columns: minmax(0,1fr) auto; gap: 3px }
   .dc-adjust input { grid-row: 2; grid-column: 1/-1; height: 30px }
-  .dc-instruments span svg { display: none }
-  .dc-rotor svg { width: 46px; height: 46px }
   .dc-source { grid-template-columns: 1fr 1fr }
   .dc-source button { grid-column: 1/-1; justify-content: space-between }
   .dc-cap button { min-width: 35px }
 }
 @container (max-width: 337px) {
-  .dc-rotor { display: none }
-  .dc-hero { grid-template-columns: 1fr 1fr 1fr }
   .dc-row:not(.dc-adjust) { grid-template-columns: 1fr }
-  .dc-presets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
-  .dc-presets button { flex-direction: row }
 }
 
-.dc-profile-icon { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; flex:none; border:1px solid #fff9; border-radius:9px; background:linear-gradient(145deg,#ffffffa8,#8ebaff48); box-shadow:inset 0 1px 3px #fff9,0 2px 5px #225ab51f }
-.dc-presets button[aria-pressed=true] .dc-profile-icon { background:#ffffff26; border-color:#ffffff80 }
+.dc-profile-icon { display: inline-flex; flex: none }
 @media (prefers-reduced-motion: no-preference) {
   .dc-profile-icon { transition:transform 180ms cubic-bezier(.23,1,.32,1),box-shadow 180ms ease }
-  .dc-presets button:not(:disabled):hover .dc-profile-icon { transform:translateY(-2px); box-shadow:0 4px 10px #286ee744 }
+  .dc-presets button:not(:disabled):hover .dc-profile-icon { transform:translateY(-2px) scale(1.07) }
   .dc-adjust input[type=range]::-webkit-slider-thumb { transition:box-shadow 160ms ease, transform 160ms ease }
   .dc-adjust input[type=range]:not(:disabled):hover::-webkit-slider-thumb { box-shadow:0 0 0 5px #3a84ff32,0 3px 8px #0b419273 }
   .dc-adjust input[type=range]:not(:disabled):active::-webkit-slider-thumb { transform:scale(1.12) }
@@ -167,6 +148,5 @@
 /* Keep the primary controls and their labels together in the native handheld window. */
 @media (min-width: 430px) and (max-width: 520px) and (max-height: 700px) {
   .dc { gap: 5px }
-  .dc-hero { padding-block: 8px }
   .shell .page { padding-bottom: 4px }
 }

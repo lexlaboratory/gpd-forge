@@ -56,6 +56,8 @@ export function useMotion(profile:string, settings:Settings) {
     const amount = settings.sensitivity/10000
     target.current[0] += dy*amount*(settings.X?-1:1)
     target.current[1] += dx*amount*(settings.Y?-1:1)
+    target.current[0] = Math.max(-.78,Math.min(.78,target.current[0]))
+    target.current[1] = Math.max(-1.13,Math.min(1.13,target.current[1]))
     pose.current=[...target.current]
     repaint.current()
   }

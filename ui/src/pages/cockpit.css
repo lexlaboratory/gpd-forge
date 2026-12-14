@@ -1,42 +1,140 @@
-.dc {width:100%;gap:12px}
-.dc .dc-hero {grid-template-columns:46% 54%;padding:0;overflow:hidden;border-radius:24px;
- background:radial-gradient(ellipse at 73% 58%,#4bc5ff6e,transparent 38%),radial-gradient(ellipse at 85% 110%,#6461ff54,transparent 55%),var(--glass)}
-.handheld {position:relative;min-width:0;height:clamp(245px,27cqi,350px)}
-.dc-instruments {padding:16px 0 16px 3cqi;min-width:0}
-.dc .dc-hero .live-meter {flex-direction:column;align-items:start;gap:0;padding:6px 12px;margin-left:-12px}
-.dc .dc-hero .live-meter strong {font-size:clamp(54px,7.6cqi,108px);font-weight:600;line-height:1.07;letter-spacing:-.065em}
-.dc .live-meter small {font-size:.43em;color:var(--hint)}
-.dc .live-meter span:first-child {font-size:15px}
-.dc .live-meter span:last-child {color:var(--hint);font-weight:600;font-size:13px}
-.dc-sensors {display:flex;align-items:center;gap:clamp(10px,2.5cqi,42px);border-top:1px solid #839eca55;margin-top:10px;padding-top:12px}
-.dc-sensors strong {font-size:clamp(21px,2.5cqi,36px)}
-.dc-sensors span {color:var(--hint)}
-.dc-rotor svg {width:clamp(35px,5cqi,68px);height:auto}
-.dc-primary,.dc-extras {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
-.dc-primary .dc-controls {display:grid;align-items:center}
-.dc-secondary summary {cursor:pointer;padding:8px 4px;color:var(--hint);font-size:14px}
-.dc .dc-presets button {flex-basis:0;min-height:52px;gap:8px}
-.dc-extras .dc-source {grid-template-columns:1fr 1fr;gap:8px}
-.dc-extras .dc-source button {grid-column:1/-1;justify-content:space-between}
-@container(min-width:900px) {
- .dc-primary,.dc-extras {grid-template-columns:1.25fr 1fr}
- .dc-primary>* {min-height:78px}
- .dc-presets button {font-size:15px}
- .dc-extras .dc-source {grid-template-columns:1fr;align-content:space-evenly;padding:8px 5%}
+/* Balanced around the physical console. Keep readings still as the device moves. */
+.dc .dc-hero {
+  display: grid;
+  grid-template-columns: 25% minmax(0,1fr) 19%;
+  align-items: center;
+  padding: 10px 2.2%;
+  border-radius: 22px;
+  background:
+    radial-gradient(ellipse at 53% 115%,#9cacff75,transparent 58%),
+    radial-gradient(ellipse at 52% 35%,#f9ffff 6%,#bcdeff91 49%,transparent 70%),
+    linear-gradient(118deg,#ffffffd6,#eaf7ffb5 47%,#f8fcffda);
 }
-@container(max-width:735px){
- .dc .dc-hero {grid-template-columns:minmax(0,1fr)}
- .dc-instruments {padding:12px 5%}
- .handheld {height:207px}
- .dc-sensors {justify-content:space-between}
+:root[data-theme=dark] .dc .dc-hero {
+  background:
+    radial-gradient(ellipse at 53% 115%,#1658bd77,transparent 55%),
+    radial-gradient(ellipse at 52% 40%,#2372b789,transparent 65%),
+    linear-gradient(117deg,#0b1b35,#122f52 49%,#07172f);
 }
-@container(max-width:460px){
- .dc .dc-presets {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- .dc .dc-presets button {flex-direction:row;gap:4px}
+.dc-instruments { min-width: 0; padding-right: 1.3cqi }
+.dc-identity { display: flex; flex-direction: column; align-items: start; gap: 5px; margin-bottom: 10px; padding-left: 6px }
+.dc-identity h2 {
+  font: 700 clamp(25px,11cqi,33px)/1 var(--font-display);
+  letter-spacing: -.045em;
+  margin: 0;
 }
-@media(prefers-reduced-motion:no-preference){
- .dc-secondary[open] .dc-extras {animation:meter-in .22s cubic-bezier(.23,1,.32,1)}
+.dc-identity em { font-style: normal; color: var(--accent) }
+.dc-identity span {
+  color: var(--hint);
+  font-size: .82rem;
+  font-weight: 600;
 }
-@container(max-width:1000px){ .dc-fps { display:none } }
-.dc .handheld {padding-bottom:8px}
-.dc .mv-hero {height:calc(100% - 8px)}
+.dc-identity span::before { content: "Perfil · "; font-weight: 450 }
+.handheld {
+  position: relative;
+  min-width: 0;
+  height: clamp(258px,26cqi,358px);
+}
+.handheld .mv-actions { font-size: .82rem; gap: .9rem }
+.handheld .mv-actions .btn { min-height: 36px; padding-inline: 13px }
+.dc-sensors { min-width: 0; padding-left: 1.8cqi }
+.dc-sensors > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto minmax(0,1fr);
+  column-gap: clamp(7px,.85cqi,15px);
+  padding-block: clamp(10px,1.05cqi,18px);
+}
+.dc-sensors > div + div { border-top: 1px solid var(--border) }
+.dc-sensors > div > :first-child { grid-row: span 2 }
+.dc-sensors span { display: flex; align-items: center; gap: 5px; color: var(--hint); font-size: .83rem }
+.dc-sensors strong { font-size: clamp(1.5rem,2.3cqi,2.2rem); letter-spacing: -.035em; line-height: 1.2 }
+.dc-sensors small { font-size: .51em; letter-spacing: 0; font-weight: 600 }
+.dc-rotor { display: inline-flex }
+.dc .dc-presets { gap: 5px; padding: 5px }
+.dc .dc-presets button {
+  flex-basis: 0;
+  min-height: 48px;
+  gap: 10px;
+  font-size: .96rem;
+  font-weight: 600;
+  border-radius: 13px;
+}
+.dc .dc-presets button[aria-pressed=true] {
+  background: var(--forge-blue);
+  box-shadow: var(--forge-glow);
+  border-color: #47b4ff;
+}
+.dc-primary,.dc-extras { display: grid; gap: 10px; grid-template-columns: minmax(0,1fr) }
+.dc-primary .dc-controls { display: grid; align-items: center }
+.dc-primary .dc-label,.dc .guard-label { font-size: .97rem }
+.dc .dc-label small,.dc .guard-label small { font-size: .76rem }
+.dc-primary .dc-step output { font-size: 1.12rem }
+.dc .dc-step button { border-radius: 50% }
+.dc-secondary summary {
+  cursor: pointer;
+  padding: 6px 4px;
+  color: var(--hint);
+  font-size: .86rem;
+}
+.dc-extras .dc-source { grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 3% }
+.dc-extras .dc-source button { grid-column: 1/-1; justify-content: space-between }
+.dc-extras .dc-source select { padding-inline: 8px }
+@container dashboard (min-width:900px) {
+  .dc-primary,.dc-extras { grid-template-columns: 1.25fr 1fr }
+  .dc-primary > * { min-height: 62px }
+  .dc .dc-extras .dc-row { min-height: 48px; padding-block: 2px }
+  .dc .dc-extras .dc-cap { padding: 0 }
+  .dc .dc-extras .dc-controls { display: grid; align-content: space-evenly }
+  .dc-extras .dc-source { grid-template-columns: 1fr; align-content: space-evenly; padding: 6px 4%; gap: 4px; font-size: .87rem }
+  .dc-extras .dc-source label { gap: 8px }
+  .dc-extras .dc-source button { padding-left: 0 }
+  .dc .dc-guard { gap: 10px; padding-inline: 4% 3% }
+}
+@container dashboard (max-width:979px) {
+  .dc .dc-hero { grid-template-columns: 34% minmax(0,1fr); padding-bottom: 0 }
+  .handheld { height: clamp(228px,31cqi,308px) }
+  .dc-sensors { grid-column: 1/-1; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 0; margin-top: 8px; border-top: 1px solid var(--border) }
+  .dc-sensors > div { justify-content: center; grid-template-columns: auto auto; column-gap: 12px }
+  .dc-sensors > div + div { border-top: 0 }
+  .dc-sensors strong { font-size: 1.4rem }
+}
+@container dashboard (max-width:639px) {
+  .dc .dc-hero { grid-template-columns: minmax(0,1fr); padding-inline: 4%; padding-top: 13px }
+  .dc-instruments { padding-right: 0 }
+  .dc-identity { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 12px; margin-bottom: 6px }
+  .dc-identity h2 { font-size: 1.45rem }
+  .handheld { height: clamp(178px,51cqi,263px) }
+  .dc-sensors > div { column-gap: 6px }
+  .dc-sensors > div > :first-child { width: 25px; height: 25px }
+  .dc-sensors .dc-rotor svg { width: 100%; height: 100% }
+  .dc-sensors strong { font-size: 1.25rem }
+  .dc .dc-presets button { flex-direction: column; font-size: .8rem; gap: 3px }
+}
+@container dashboard (max-width:489px) {
+  .dc-sensors { grid-template-columns: 1.16fr 1.05fr .84fr }
+  .dc-sensors > div { display: flex; flex-direction: column; align-items: start; gap: 3px }
+  .dc-sensors > div > :first-child { display: none }
+  .dc-sensors span { font-size: .73rem; min-height: 17px }
+  .dc-sensors strong { font-size: clamp(1.05rem,5.2cqi,1.38rem) }
+  .dc .dc-presets { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) }
+  .dc .dc-presets button { flex-direction: row; gap: 6px; min-height: 42px }
+}
+@container dashboard (max-width:336px) {
+  .dc-identity span::before { content: none }
+  .dc-identity h2 { font-size: 1.25rem }
+  .dc-hero [data-cpu-band] b { font-size: .625rem }
+  .dc-sensors { grid-template-columns: 1.18fr 1fr .8fr }
+  .dc .dc-label { gap: 3px }
+  .dc .dc-label > svg { display: none }
+}
+@media(max-height:780px) and (min-width:940px) {
+  .dc { gap: 8px }
+  .dc .dc-hero { padding-block: 7px }
+  .dc .dc-extras .dc-source { gap: 2px; padding-block: 5px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .dc-secondary[open] .dc-extras { animation: meter-in .22s cubic-bezier(.23,1,.32,1) }
+  .dc .dc-presets button[aria-pressed=true] .dc-profile-icon { animation: profile-selected .24s cubic-bezier(.23,1,.32,1) }
+}
+@keyframes profile-selected { from { transform: scale(.72) rotate(-12deg) } }

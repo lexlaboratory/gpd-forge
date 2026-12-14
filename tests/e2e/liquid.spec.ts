@@ -1,6 +1,7 @@
 import { test, expect } from './fixtures'
 
 test('decimal power opens a keyboard accessible measurement history', async ({page}) => {
+  await page.addInitScript(()=>localStorage.setItem('forge-setup-done','1'))
   await page.goto('/')
   const power = page.getByTestId('stat-pkg')
   await expect(power).toContainText(/\d+\.\d W/)
@@ -17,6 +18,7 @@ test('the switch offers profiles without writing on arrival or dismissal', async
     return r.fulfill({json:{active:'battery'}})
   })
   await page.route('**/telemetry', r => r.fulfill({json:{acKnown:true,acConnected:false,sampleAgeMs:0,sampledAtMs:Date.now()}}))
+  await page.addInitScript(()=>localStorage.setItem('forge-setup-done','1'))
   await page.goto('/')
   await page.getByTestId('stat-pkg').waitFor()
   const emit = (mode:string) => page.evaluate(mode => { window.dispatchEvent(new CustomEvent('forge-input-mode',{detail:{mode}})) },mode)
@@ -64,4 +66,26 @@ test('external notice rechecks AC before consent, respects guardian and closes',
   await notice.getByLabel('Cerrar').click()
   await expect(page).toHaveTitle('closed')
   expect(writes).toEqual(['gaming-battery'])
+})
+
+test('Inicio reconstruye la curva con muestras reales, sin duplicados ni puntos caducados', async ({page}) => {
+  const now = Date.now()
+  await page.route('**/telemetry',r=>r.fulfill({json:{sampledAtMs:now,sampleAgeMs:0,packageW:16.5}}))
+  await page.route('**/history?minutes=1',r=>r.fulfill({json:{samples:[
+    {unixMs:now-65000,snap:{packageW:40}},
+    {unixMs:now-3000,snap:{packageW:null}},
+    {unixMs:now-2000,snap:{packageW:18}},
+    {unixMs:now-1000,snap:{packageW:13.5}},
+    {unixMs:now,snap:{packageW:16.5}},
+  ]}}))
+  await page.addInitScript(()=>localStorage.setItem('forge-setup-done','1'))
+  await page.goto('/')
+  const button=page.getByTestId('stat-pkg')
+  await expect(button.locator('.meter-trace')).toHaveAttribute('data-count','3')
+  await button.click()
+  const history=page.getByTestId('power-history')
+  await expect(history).toContainText('Media 16.0 W')
+  await expect(history).toContainText('Pico 18.0 W')
+  await history.getByRole('slider').press('Home')
+  await expect(history).toContainText('Hace 2 s · 18.0 W')
 })

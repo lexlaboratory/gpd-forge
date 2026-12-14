@@ -192,89 +192,100 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
   const profile = ([id, name, icon]: typeof presets[number]) =>
     <button key={id} data-testid={'mode-' + id} aria-pressed={!!tele && active === id}
       disabled={locked} onClick={() => void choose(id)}>
-      <span className="dc-profile-icon"><CrystalIcon name={icon} size={20} /></span>{name}
+      <span className="dc-profile-icon"><CrystalIcon name={icon} size={25} /></span>{name}
     </button>
 
   return (
     <div className="dc">
       <section className="dc-glass dc-hero" aria-label="Telemetría">
         <div className="dc-instruments">
-          <PowerMeter tele={fresh} />
-          <div className="dc-sensors">
-            <div data-testid="stat-cpu" data-cpu-band={band} title={title}>
-              <span><CrystalIcon name="cpu" size={21} />CPU <b>{label}</b></span>
-              <strong>{reading(cpu)}<small> °C</small></strong>
-            </div>
-            <div data-testid="stat-fan">
-              <span>Ventilador</span>
-              <strong>{reading(rpm)}<small> RPM</small></strong>
-            </div>
-            {fresh?.fps != null && <div className="dc-fps"><span>FPS</span><strong>{reading(fresh.fps)}</strong></div>}
-            <div className="dc-rotor" style={{ '--rotor-period': 4800 / Math.max(1000, rpm ?? 0) + 's' } as CSSProperties}>
-              <CrystalIcon name="fan" size={64} className={rpm && rpm > 0 ? 'is-spinning' : ''} />
-            </div>
+          <div className="dc-identity">
+            <h2>GPD WIN <em>4</em></h2>
+            {tele && <span>{presets.find(([id]) => id === active)?.[1] ?? 'Desconocido'}</span>}
           </div>
+          <PowerMeter tele={fresh} />
         </div>
         <div className="handheld"><MotionHero profile={active} /></div>
+        <div className="dc-sensors">
+          <div data-testid="stat-cpu" data-cpu-band={band} title={title}>
+            <CrystalIcon name="temp" size={31} />
+            <span>CPU <b>{label}</b></span>
+            <strong>{reading(cpu)}<small> °C</small></strong>
+          </div>
+          <div data-testid="stat-fan">
+            <div className="dc-rotor" style={{ '--rotor-period': 4800 / Math.max(1000, rpm ?? 0) + 's' } as CSSProperties}>
+              <CrystalIcon name="fan" size={32} className={rpm && rpm > 0 ? 'is-spinning' : ''} />
+            </div>
+            <span>Ventilador</span>
+            <strong>{reading(rpm)}<small> RPM</small></strong>
+          </div>
+          <div className="dc-fps">
+            <CrystalIcon name="speed" size={31} />
+            <span>Fluidez</span>
+            <strong>{reading(fresh?.fps)}<small> FPS</small></strong>
+          </div>
+        </div>
       </section>
-      <section className="dc-glass dc-presets" aria-label="Perfiles manuales">{presets.slice(0, 4).map(profile)}</section>
+      <section className="dc-glass dc-presets" aria-label="Perfiles manuales">
+        {presets.slice(0, 4).map(profile)}
+      </section>
       <div className="dc-primary">
-      <section className="dc-glass dc-controls" aria-label="Control manual">
-        <Adjust key={active} id="tdp" label="TDP" min={5} max={MAX_TDP_W} value={tdp} disabled={locked}
-          note={!fresh ? 'Sin conexión' : tdpInfo?.writing ? 'Aplicando…' : tdpInfo?.stale ? 'Lectura antigua' : tdp == null ? 'Reintentando…' : tdpInForce(tdpInfo) == null ? 'Objetivo · sin verificar' : verified ? 'Verificado' : tdpInfo?.owner === 'power-source' ? 'Por energía · sin verificar' : 'Sin verificar'}
-          commit={next => change(async () => {
-            const result = await setTdp(next)
-            setWrite({ verified: result.verified, atMs: Date.now() })
-          })} />
-      </section>
-      <ThermalGuard guardian={guardian} sensor={cpu != null} online={!!fresh} busy={busy}
-        limit={verified && tdpInfo?.owner === 'thermal-guardian' ? tdpInfo.observedStapmW : null}
-        protect={protect} />
+        <section className="dc-glass dc-controls" aria-label="Control manual">
+          <Adjust key={active} id="tdp" label="TDP" min={5} max={MAX_TDP_W} value={tdp} disabled={locked}
+            note={!fresh ? 'Sin conexión' : tdpInfo?.writing ? 'Aplicando…' : tdpInfo?.stale ? 'Lectura antigua' : tdp == null ? 'Reintentando…' : tdpInForce(tdpInfo) == null ? 'Objetivo · sin verificar' : verified ? 'Verificado' : tdpInfo?.owner === 'power-source' ? 'Por energía · sin verificar' : 'Sin verificar'}
+            commit={next => change(async () => {
+              const result = await setTdp(next)
+              setWrite({ verified: result.verified, atMs: Date.now() })
+            })} />
+        </section>
+        <ThermalGuard guardian={guardian} sensor={cpu != null} online={!!fresh} busy={busy}
+          limit={verified && tdpInfo?.owner === 'thermal-guardian' ? tdpInfo.observedStapmW : null}
+          protect={protect} />
       </div>
       <details className="dc-secondary" open>
         <summary>Ventilación, gráficos y alimentación</summary>
         <div className="dc-extras">
-        <section className="dc-glass dc-controls" aria-label="Gráficos y ventilador">
-        <Adjust id="fan" label="Ventilador" min={16} max={100} disabled={locked || !fan?.controllable}
-          note={fanNote} value={duty == null ? null : Math.max(16, Math.round(duty * 100 / 255))}
-          commit={next => change(async () => showFan(await setFixedFan(Math.round(next * 255 / 100))))} />
-        <div className="dc-row">
-          <div className="dc-label"><CrystalIcon name="gpu" size={23} />GPU</div>
-          <a className="dc-clock" href="#power" aria-label="Configurar reloj GPU">
-            {clock?.forcedMhz != null ? clock.forcedMhz + ' MHz · fijo hasta reiniciar' :
-              clock?.supported ? 'Dinámica' : 'Ver potencia'} <span>›</span>
-          </a>
-        </div>
-        <div className="dc-row">
-          <div className="dc-label"><CrystalIcon name="speed" size={23} /><div>Límite FPS
-            <small>{!cap?.supported ? 'No disponible' : pendingCap != null ? 'Pendiente' :
-              cap.enabled ? reading(cap.value) + ' FPS' : 'Sin límite'}</small></div>
-          </div>
-          <div className="dc-cap">
-            {[0, 30, 45, 60].map(n => <button key={n} aria-pressed={!!cap?.supported && capValue === n}
-              disabled={locked || !cap?.supported || !!n && (n < (cap.min ?? 0) || n > (cap.max ?? Infinity))}
-              onClick={() => void change(async () => {
-                const result = await setFrameCap(n || null)
-                if (!result.pending && !result.applied) throw new Error(result.reason)
-                setPendingCap(n)
-              })}>{n || 'Sin límite'}</button>)}
-          </div>
-        </div>
-      </section>
-      <section className="dc-glass dc-source" aria-label="Cambio al conectar o desconectar">
-        <button role="switch" title="Cambiar el perfil al conectar o desconectar el cargador" aria-checked={!!source?.enabled} disabled={busy || !source}
-          onClick={() => void save({ enabled: !source?.enabled })}>
-          {source ? 'Por energía' : 'Sin conexión'}<span />
-        </button>
-        {(['onBatteryMode', 'onAcMode'] as const).map((field, index) =>
-          <label key={field}><CrystalIcon name={index ? 'plug' : 'battery'} size={20} />
-            <select aria-label={index ? 'Perfil conectado' : 'Perfil en batería'} disabled={!source || busy}
-              value={source?.[field] ?? ''} onChange={e => void save({ [field]: e.target.value })}>
-              {!source && <option value="">—</option>}
-              {presets.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>)}
-      </section>
+          <section className="dc-glass dc-controls" aria-label="Gráficos y ventilador">
+            <Adjust id="fan" label="Ventilador" min={16} max={100} disabled={locked || !fan?.controllable}
+              note={fanNote} value={duty == null ? null : Math.max(16, Math.round(duty * 100 / 255))}
+              commit={next => change(async () => showFan(await setFixedFan(Math.round(next * 255 / 100))))} />
+            <div className="dc-row">
+              <div className="dc-label"><CrystalIcon name="gpu" size={23} />GPU</div>
+              <a className="dc-clock" href="#power" aria-label="Configurar reloj GPU">
+                {clock?.forcedMhz != null ? clock.forcedMhz + ' MHz · fijo hasta reiniciar' :
+                  clock?.supported ? 'Dinámica' : 'Ver potencia'} <span>›</span>
+              </a>
+            </div>
+            <div className="dc-row">
+              <div className="dc-label"><CrystalIcon name="speed" size={23} /><div>Límite FPS
+                <small>{!cap?.supported ? 'No disponible' : pendingCap != null ? 'Pendiente' :
+                  cap.enabled ? reading(cap.value) + ' FPS' : 'Sin límite'}</small></div>
+              </div>
+              <div className="dc-cap">
+                {[0, 30, 45, 60].map(n => <button key={n} aria-pressed={!!cap?.supported && capValue === n}
+                  disabled={locked || !cap?.supported || !!n && (n < (cap.min ?? 0) || n > (cap.max ?? Infinity))}
+                  onClick={() => void change(async () => {
+                    const result = await setFrameCap(n || null)
+                    if (!result.pending && !result.applied) throw new Error(result.reason)
+                    setPendingCap(n)
+                  })}>{n || 'Sin límite'}</button>)}
+              </div>
+            </div>
+          </section>
+          <section className="dc-glass dc-source" aria-label="Cambio al conectar o desconectar">
+            <button role="switch" title="Cambiar el perfil al conectar o desconectar el cargador" aria-checked={!!source?.enabled} disabled={busy || !source}
+              onClick={() => void save({ enabled: !source?.enabled })}>
+              {source ? 'Por energía' : 'Sin conexión'}<span />
+            </button>
+            {(['onBatteryMode', 'onAcMode'] as const).map((field, index) =>
+              <label key={field}><CrystalIcon name={index ? 'plug' : 'battery'} size={20} />
+                <select aria-label={index ? 'Perfil conectado' : 'Perfil en batería'} disabled={!source || busy}
+                  value={source?.[field] ?? ''} onChange={e => void save({ [field]: e.target.value })}>
+                  {!source && <option value="">—</option>}
+                  {presets.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>)}
+          </section>
         </div>
       </details>
       <details className="dc-more" open={advanced}

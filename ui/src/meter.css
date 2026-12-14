@@ -10,3 +10,30 @@
 .meter-plot svg,.meter-plot input {position:absolute;inset:0;width:100%;height:100%;margin:0}
 .meter-plot input {opacity:0;cursor:crosshair}
 .meter-plot:focus-within {outline:2px solid}
+
+.dc-instruments { container:power / inline-size }
+.dc .dc-hero button.live-meter {
+  --signal:#0865cf; display:grid; width:100%; text-align:left;
+  grid-template-columns:minmax(0,1fr); justify-items:start; gap:3px;
+  padding:4px 5px; color:var(--ink); border-radius:15px;
+}
+:root[data-theme=dark] .dc .dc-hero button.live-meter { --signal:#62dcff }
+.dc .dc-hero .live-meter strong {
+  font:600 clamp(46px,27cqi,82px)/1.05 var(--font-display);
+  letter-spacing:-.06em; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.dc .dc-hero .live-meter small { color:var(--hint); font-size:.43em; font-weight:550; letter-spacing:0 }
+.dc .dc-hero .live-meter span {display:flex;align-items:center;gap:6px;color:var(--hint);font-size:13px;font-weight:600}
+.dc .dc-hero .live-meter span:first-child {font-size:14px;letter-spacing:.01em}
+.dc .dc-hero .live-meter span:last-child {color:var(--signal);justify-content:space-between;width:100%}
+.live-meter b {font-size:18px;font-weight:500}
+.meter-trace {width:100%;height:36px;margin-block:2px;color:var(--signal);background:repeating-linear-gradient(#789ac629 0 1px,transparent 1px 17px);overflow:visible}
+@container power (min-width:330px){
+  .dc .dc-hero button.live-meter {grid-template-columns:auto minmax(0,1fr);column-gap:14px}
+  .live-meter span {grid-column:1/-1}
+  .live-meter .meter-trace {height:54px}
+}
+@container power (max-width:220px){
+  .dc .dc-hero .live-meter strong {font-size:26cqi}
+  .power-history {font-size:12px}
+}

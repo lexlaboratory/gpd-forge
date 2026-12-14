@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Telemetry } from './types'
+import { getHistory } from './api'
 import { reading } from './pages/shared'
 import { CrystalIcon } from './components/CrystalIcon'
 import './meter.css'
@@ -17,6 +18,27 @@ export function PowerMeter({ tele, compact = false }: { tele?: Telemetry | null;
     const time = stamp ?? Date.now()
     setPoints(old => [...old.filter(p => time > p.time && time - p.time <= 60000), { time, w }])
   }, [stamp, w])
+  const ready = !compact && w != null && stamp != null
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    void getHistory(1).then(({samples}) => {
+      if (!live || !Array.isArray(samples)) return
+      setPoints(current => {
+        const latest = current[current.length - 1]
+        if (!latest) return current
+        const merged = new Map<number,Point>()
+        for (const {unixMs: time, snap} of samples) {
+          const value = snap?.packageW
+          if (value != null && Number.isFinite(value) && time >= latest.time - 60000 && time <= latest.time)
+            merged.set(time, { time, w:value })
+        }
+        for (const p of current) merged.set(p.time,p)
+        return [...merged.values()].sort((a,b) => a.time - b.time)
+      })
+    }).catch(() => { /* An older service can still provide the live samples. */ })
+    return () => { live = false }
+  }, [ready])
   const mean = points.length ? points.reduce((n,p) => n + p.w,0) / points.length : null
   const peak = points.length ? Math.max(...points.map(p => p.w)) : null
   const value = reading(compact && open ? mean : w, 1)
@@ -27,13 +49,25 @@ export function PowerMeter({ tele, compact = false }: { tele?: Telemetry | null;
   const last = points.length - 1
   const chosen = selection == null ? last : Math.max(0,points.filter(p => p.time <= selection).length - 1)
   const x = (i:number) => 1000 * (points[i].time - points[0].time) / Math.max(1,points[last].time - points[0].time)
-  const y = (p:Point) => 95 - p.w * 85 / Math.max(10,peak ?? 0)
+  const bottom = Math.max(0,Math.min(...points.map(p => p.w)) - 1)
+  const y = (p:Point) => 94 - (p.w - bottom) * 86 / Math.max(3,(peak ?? 0) - bottom + 1)
   const trace = points.map((p,i) => x(i) + ',' + y(p)).join(' ')
   return <>
     <button data-testid="stat-pkg" className="live-meter" aria-expanded={open} onClick={() => {setOpen(!open); select(null)}}>
       <span><CrystalIcon name="bolt" size={23}/>Consumo APU</span>
       {number}
-      <span>{open ? 'Ocultar gráfica' : 'Ver historial · hasta 60 s'} {open ? '−' : '+'}</span>
+      {!open && <svg className="meter-trace" aria-hidden="true" data-count={points.length} viewBox="0 0 1000 100" preserveAspectRatio="none">
+        <defs><linearGradient id="power-fill" x2="0" y2="1">
+          <stop stopColor="currentColor" stopOpacity=".38"/>
+          <stop offset="1" stopColor="currentColor" stopOpacity=".01"/>
+        </linearGradient></defs>
+        {last >= 0 && <path d={'M994 '+y(points[last])+'h1'} stroke="currentColor" strokeWidth="6" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>}
+        {last > 0 && <>
+          <polygon points={'0,100 '+trace+' 1000,100'} fill="url(#power-fill)"/>
+          <polyline points={trace} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" fill="none" vectorEffect="non-scaling-stroke"/>
+        </>}
+      </svg>}
+      <span>{open ? 'Ocultar gráfica' : 'Historial · 60 s'} <b aria-hidden="true">{open ? '−' : '+'}</b></span>
     </button>
     {open && <div data-testid="power-history" className="power-history">
       <div>Media {reading(mean,1)} W · Pico {reading(peak,1)} W</div>
