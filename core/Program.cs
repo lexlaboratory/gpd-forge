@@ -626,7 +626,8 @@ builder.Services.AddSingleton<IFanController, StubFanController>();
 // Until 2026-09-24 six callers each did a full ~100–140 ms read on their own timers.
 builder.Services.AddSingleton<ITelemetryService, WmiTelemetryService>();
 builder.Services.AddSingleton<TelemetrySampler>();
-builder.Services.AddSingleton<ServiceWatchdog>();
+builder.Services.AddSingleton(sp => new ServiceWatchdog(sp.GetRequiredService<ITelemetrySource>(),
+    sp.GetService<ILogger<ServiceWatchdog>>(), monitorFan: enableFanControl));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ServiceWatchdog>());
 builder.Services.AddSingleton<ITelemetrySource>(sp => sp.GetRequiredService<TelemetrySampler>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetrySampler>());
@@ -637,6 +638,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetrySampler>(
 // worker need the same sleep-excluding clock, and an unregistered interface here would leave them
 // silently depending on the DI container honouring optional parameters.
 builder.Services.AddSingleton<IUnbiasedClock, Win32UnbiasedClock>();
+builder.Services.AddSingleton<ResumeTdpGuard>();
 builder.Services.AddSingleton<IStandbyService, StandbyService>();
 builder.Services.AddHostedService<StandbyDrainWorker>();
 // ...and the restore that used to wait for someone to press a button. The EC comes back from a
@@ -1855,14 +1857,21 @@ app.MapPost("/power-source", (PowerSourceRequest r, PowerSourceState s) =>
 // whether GPD Forge is actually gated to WRITE the EC right now (GPDFORGE_ENABLE_HARDWARE=1 AND
 // GPDFORGE_ENABLE_FAN_CONTROL=1 AND a matched board) — see core/Fan/FanWorker.cs for the 1 s loop that
 // applies this, and core/Fan/GpdFanController.cs for the write path itself.
-app.MapGet("/fan", (FanState f, IGpdFanController controller, FanControlState controlState) => Results.Json(new
+static IResult FanResponse(FanState state, IGpdFanController controller, FanControlState control)
 {
-    mode = f.Mode,
-    manualDuty = f.ManualDuty,
-    curve = f.Snapshot.Curve,
-    controllable = controller.Available,
-    status = controlState.Snapshot,
-}));
+    var (preference, status) = state.Read(control);
+    return Results.Json(new
+    {
+        mode = preference.Mode,
+        manualDuty = preference.ManualDuty,
+        curve = preference.Curve,
+        controllable = controller.Available,
+        status,
+    });
+}
+
+app.MapGet("/fan", (FanState f, IGpdFanController controller, FanControlState controlState) =>
+    FanResponse(f, controller, controlState));
 app.MapPost("/fan", (FanRequest r, FanState f, FanPreferenceStore store, FanOverride gameFan, IGpdFanController controller,
     FanControlState controlState, ILogger<FanState> log) =>
 {
@@ -1871,15 +1880,7 @@ app.MapPost("/fan", (FanRequest r, FanState f, FanPreferenceStore store, FanOver
     if (r.Curve is not null && r.Mode != "Custom")
         return Results.BadRequest(new { error = "La curva requiere el modo personalizado." });
     if (SaveFanPreference(store, f, gameFan, log, r, controlState) is { } failed) return failed;
-    var status = controlState.Snapshot;
-    return Results.Json(new
-    {
-        mode = f.Mode,
-        manualDuty = f.ManualDuty,
-        curve = f.Snapshot.Curve,
-        controllable = controller.Available,
-        status,
-    });
+    return FanResponse(f, controller, controlState);
 });
 
 app.MapGet("/display", (DisplayService d) => Results.Json(new { brightness = d.GetBrightness() }));
@@ -2196,7 +2197,11 @@ app.MapGet("/health/check", async (ITelemetrySource t, SessionForegroundApp fore
 // JSON fields are ignored by the default deserializer, and every value still goes through the same
 // clamping/merge the section's own POST endpoint uses.
 app.MapGet("/settings/export", (GuardianService guardian, FanState fan, FanOverride gameFan, DisplayService display, PowerSourceState powerSource, AutoFpsState autoFps) =>
-    Results.Json(new
+{
+    FanPreference snapshot;
+    lock (gameFan.Sync)
+        snapshot = fan.Snapshot with { Mode = gameFan.PersistableMode(fan) };
+    return Results.Json(new
     {
         modePresets = ModeProfiles.Snapshot().ToDictionary(
             k => k.Key,
@@ -2208,13 +2213,14 @@ app.MapGet("/settings/export", (GuardianService guardian, FanState fan, FanOverr
             throttleFloorW = guardian.Config.ThrottleFloorW, batteryLowPct = guardian.Config.BatteryLowPct,
             batteryCriticalPct = guardian.Config.BatteryCriticalPct,
         },
-        fanCurve = fan.Snapshot.Curve,
-        fanManualDuty = fan.ManualDuty,
-        fanMode = gameFan.PersistableMode(fan),   // a backup holds the user's fan, not a game's
+        fanCurve = snapshot.Curve,
+        fanManualDuty = snapshot.ManualDuty,
+        fanMode = snapshot.Mode,   // a backup holds the user's fan, not a game's
         brightness = display.GetBrightness(),
         powerSource = powerSource.Config,
         autoFps = new { enabled = autoFps.Enabled, targetFps = autoFps.TargetFps },
-    }));
+    });
+});
 
 app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guardian, FanState fan, FanPreferenceStore fanStore, FanOverride gameFan, ILogger<FanState> fanLog, FanControlState controlState, DisplayService display, PowerSourceState powerSource, AutoFpsState autoFps, ModePresetStore presetStore) =>
 {
@@ -2227,6 +2233,33 @@ app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guar
         (source.OnBatteryMode is not null && !ModeCatalogue.Exists(source.OnBatteryMode)
         || source.OnAcMode is not null && !ModeCatalogue.Exists(source.OnAcMode)))
         return Results.BadRequest(new { error = "Unknown battery or AC preset." });
+
+    // Detect unavailable destinations before committing any section. A later disk failure
+    // can still happen, so always identify which sections were actually committed.
+    IResult ImportFailure(string section, int status = StatusCodes.Status503ServiceUnavailable) =>
+        applied.Count == 0
+            ? Results.Json(new { error = $"Unable to save {section}.", failed = section }, statusCode: status)
+            : Results.Json(new { error = $"Unable to save {section}.", failed = section, applied }, statusCode: status);
+    foreach (var (requested, file, section) in new[] {
+        (req.ModePresets is not null, "mode-presets.json", "modePresets"),
+        (req.PowerSource is not null, "power-source.json", "powerSource"),
+        (FanControlPolicy.IsValidMode(req.FanMode), "fan.json", "fanMode") })
+    {
+        if (!requested) continue;
+        string path = Path.Combine(DataRoot.Current, file);
+        try
+        {
+            if (Directory.Exists(path)) return ImportFailure(section);
+            if (!File.Exists(path)) continue;
+            if ((File.GetAttributes(path) & (FileAttributes.ReadOnly | FileAttributes.ReparsePoint)) != 0)
+                return ImportFailure(section);
+            using var probe = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ImportFailure(section);
+        }
+    }
 
     if (req.ModePresets is not null)
     {
@@ -2247,20 +2280,21 @@ app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guar
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             app.Logger.LogError(ex, "Could not save imported mode presets.");
-            return Results.Json(new { error = "Unable to save imported mode presets. Check the data folder permissions and try again." },
-                statusCode: StatusCodes.Status503ServiceUnavailable);
+            return ImportFailure("modePresets");
         }
     }
     // Persist the power mapping before changing live protection, fan or display settings.
     if (req.PowerSource is not null)
     {
-        if (UpdatePowerSource(powerSource, req.PowerSource, out _) is { } error) return error;
+        if (UpdatePowerSource(powerSource, req.PowerSource, out _) is { } error)
+            return ImportFailure("powerSource", (error as IStatusCodeHttpResult)?.StatusCode ?? 503);
         applied.Add("powerSource");
     }
     if (FanControlPolicy.IsValidMode(req.FanMode))
     {
         var request = new FanRequest(req.FanMode, req.FanManualDuty, req.FanCurve);
-        if (SaveFanPreference(fanStore, fan, gameFan, fanLog, request, controlState) is { } failed) return failed;
+        if (SaveFanPreference(fanStore, fan, gameFan, fanLog, request, controlState) is { } failed)
+            return ImportFailure("fanMode", (failed as IStatusCodeHttpResult)?.StatusCode ?? 503);
         applied.Add("fanMode");
     }
     if (req.Guardian is not null)
@@ -2313,15 +2347,8 @@ static IResult? SaveFanPreference(FanPreferenceStore store, FanState f, FanOverr
 {
     try
     {
-        if (!f.Save(request, store, gameFan, out bool changed))
+        if (!f.Save(request, store.Write, gameFan, control))
             return Results.BadRequest(new { error = "Curva incompleta, descendente o fuera del intervalo permitido." });
-        if (changed)
-        {
-            var current = f.Snapshot;
-            control.Record(new FanControlSnapshot(
-                current.Mode == "Manual" ? Math.Clamp(current.ManualDuty, GpdFanController.MinManualDuty, 255) : null,
-                control.Snapshot.ObservedDuty, null, null, null, current.Mode));
-        }
         return null;
     }
     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

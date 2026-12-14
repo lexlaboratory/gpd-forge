@@ -23,12 +23,12 @@ test.describe('Battery health', () => {
     // A digit, and specifically NOT the placeholder. Asserting on the unit alone is how a tile that
     // reads "-- %" passed for hours on 2026-08-28.
     const pct = page.getByTestId('battery-health-pct')
-    await expect(pct).toHaveText(/\d+\.\d\s*% of design/)
+    await expect(pct).toHaveText(/\d+\.\d\s*% de la capacidad original/)
     await expect(pct).not.toHaveText(/--/)
 
     // The raw numbers are shown too: a percentage with nothing behind it cannot be checked against
     // powercfg, which is the one independent source a user has.
-    await expect(page.getByTestId('battery-health-capacity')).toHaveText(/\d+\.\d of \d+\.\d Wh/)
+    await expect(page.getByTestId('battery-health-capacity')).toHaveText(/\d+\.\d de \d+\.\d Wh/)
   })
 
   test('says cycle count is not reported, rather than showing zero', async ({ page }) => {
@@ -37,7 +37,8 @@ test.describe('Battery health', () => {
     // would put "0 cycles" beside "91 % health" and leave the user to resolve the contradiction.
     const note = page.getByTestId('battery-health-cycles-unavailable')
     await expect(note).toBeVisible()
-    await expect(note).toContainText('not reported')
+    await note.locator('summary').click()
+    await expect(note).toContainText('does not report cycle count')
 
     // And the honest row must not coexist with a fabricated one.
     await expect(page.getByTestId('battery-health-cycles')).toHaveCount(0)
@@ -48,7 +49,7 @@ test.describe('Battery health', () => {
     // the daily sampler has run twice.
     const trend = page.getByTestId('battery-health-trend')
     await expect(trend).toBeVisible()
-    await expect(trend).toHaveText(/[−+]\d+\.\d pts over \d+ samples/)
+    await expect(trend).toHaveText(/[−+]\d+\.\d pts en \d+ muestras/)
 
     // With a trend present, the "waiting for history" explanation must be gone — showing both would
     // say the trend is simultaneously available and not.

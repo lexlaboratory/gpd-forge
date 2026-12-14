@@ -23,7 +23,8 @@ public sealed class FanWorker(
     ILogger<FanWorker> logger,
     TimeProvider? time = null,
     Func<bool>? sustained = null,
-    FanControlState? controlState = null) : BackgroundService
+    FanControlState? controlState = null,
+    ServiceWatchdog? watchdog = null) : BackgroundService
 {
     /// <summary>
     /// Whether <paramref name="powerMode"/> is a catalogue mode flagged <c>Sustained</c> (today only
@@ -57,7 +58,8 @@ public sealed class FanWorker(
     /// </summary>
     public void Tick()
     {
-        string? mode = null;
+        var preference = fanState.Snapshot;
+        string mode = preference.Mode;
         try
         {
             var reading = telemetry.Latest;
@@ -70,8 +72,6 @@ public sealed class FanWorker(
 
             // Read once: /fan and /panic write these from request threads, and the policy must see
             // one consistent pair for the whole tick.
-            var preference = fanState.Snapshot;
-            mode = preference.Mode;
             int manualDuty = preference.ManualDuty;
             double nowS = _time.GetElapsedTime(_startTimestamp).TotalSeconds;
 
@@ -80,7 +80,7 @@ public sealed class FanWorker(
             {
                 case FanCommandKind.Auto:
                     fanControl.SetAuto();
-                    _controlState?.Record(new FanControlSnapshot(null, fanControl.ReadDuty(), null, null,
+                    fanState.RecordIfCurrent(preference, _controlState, new FanControlSnapshot(null, fanControl.ReadDuty(), null, null,
                         _time.GetUtcNow(), mode));
                     break;
                 case FanCommandKind.Duty:
@@ -94,13 +94,14 @@ public sealed class FanWorker(
                         : !readbackMatches
                             ? $"Fan duty readback mismatch: requested {command.Duty}, observed {observedDuty}."
                             : "Manual duty write did not verify.";
-                    _controlState?.Record(new FanControlSnapshot(command.Duty, observedDuty, verified, error,
+                    fanState.RecordIfCurrent(preference, _controlState, new FanControlSnapshot(command.Duty, observedDuty, verified, error,
                         _time.GetUtcNow(), mode));
                     break;
             }
 
             if (_tickFailing) logger.LogInformation("Fan control recovered.");
             _tickFailing = false;
+            watchdog?.CompletedFanTick();
         }
         catch (Exception ex)
         {
@@ -110,7 +111,7 @@ public sealed class FanWorker(
             // ForgeWorker it would have stopped the host. Warned once per outage, not once a second.
             if (!_tickFailing) logger.LogWarning(ex, "Fan tick failed; fan handed back to firmware until it recovers.");
             _tickFailing = true;
-            _controlState?.Record(new FanControlSnapshot(null, null, false, ex.Message, _time.GetUtcNow(), mode));
+            fanState.RecordIfCurrent(preference, _controlState, new FanControlSnapshot(null, null, false, ex.Message, _time.GetUtcNow(), mode));
             _policy.Reset();
             try { fanControl.SetAuto(); } catch { /* best effort */ }
         }

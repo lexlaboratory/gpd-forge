@@ -19,7 +19,7 @@ test.describe('Telemetry history', () => {
 
     // The dashboard has been polling GET /telemetry since goto(), which is what feeds the mock's
     // ring buffer, so /history should already show at least one sample.
-    await expect(page.getByTestId('history-count')).toContainText('sample')
+    await expect(page.getByTestId('history-count')).toContainText(/\d+ muestras? en los últimos 5 minutos/)
 
     const res = await page.request.get(`${DAEMON}/history?minutes=5`)
     expect(res.ok()).toBeTruthy()

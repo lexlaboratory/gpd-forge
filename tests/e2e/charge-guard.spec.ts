@@ -18,6 +18,7 @@ test.describe('Charge guard', () => {
   test('states plainly that it cannot stop the charge', async ({ page }) => {
     const advisory = page.getByTestId('charge-guard-advisory')
     await expect(advisory).toBeVisible()
+    await advisory.locator('summary').click()
     await expect(advisory).toContainText('cannot stop charging')
 
     // And it cites EVIDENCE, so the limitation reads as a measured fact about the board rather than
@@ -30,12 +31,12 @@ test.describe('Charge guard', () => {
 
   test('counts the hours spent plugged in at high charge', async ({ page }) => {
     const hours = page.getByTestId('charge-guard-hours')
-    await expect(hours).toHaveText(/\d+\.\d\s*h at high charge/)
+    await expect(hours).toHaveText(/\d+\.\d\s*h con carga alta/)
     await expect(hours).not.toHaveText(/--/)
 
     // The mock seeds an episode in progress, which is the interesting case: a fresh install shows
     // nulls and would exercise only the empty state.
-    await expect(page.getByTestId('charge-guard-episode')).toHaveText(/plugged in \d+\.\d h now/)
+    await expect(page.getByTestId('charge-guard-episode')).toHaveText(/Conectado desde hace \d+\.\d h/)
   })
 
   test('cooling while charging is off until it is asked for, and round-trips through the daemon', async ({ page }) => {

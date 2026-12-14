@@ -26,9 +26,9 @@ test.describe('Stalled telemetry', () => {
     const badge = page.getByTestId('telemetry-stale')
     await expect(badge).toBeVisible()
     await expect(badge).toContainText('12 s')
-    await expect(badge).toHaveAttribute('aria-label', /Telemetry stalled/)
+    await expect(badge).toHaveAttribute('aria-label', /Telemetría detenida/)
     // The daemon IS answering — "Offline" would send the user hunting for the wrong fault.
-    await expect(page.getByTestId('conn')).toHaveText('Live')
+    await expect(page.getByTestId('conn')).toHaveText('En vivo')
     // ...and the numbers are dimmed rather than passed off as current.
     await expect(page.locator('.shell')).toHaveAttribute('data-stale', 'true')
   })
@@ -73,14 +73,14 @@ test.describe('Stalled telemetry', () => {
     await new DashboardPage(page).goto()
 
     await expect(page.getByTestId('telemetry-unsampled')).toBeVisible()
-    await expect(page.getByTestId('telemetry-unsampled')).toContainText('No reading yet')
+    await expect(page.getByTestId('telemetry-unsampled')).toContainText('Sin lectura')
     await expect(page.getByTestId('telemetry-stale')).toHaveCount(0)
-    await expect(page.getByTestId('conn')).toHaveText('Live')   // the daemon IS answering
+    await expect(page.getByTestId('conn')).toHaveText('En vivo')   // the daemon IS answering
     await expect(page.locator('.shell')).toHaveAttribute('data-stale', 'true')
 
     const pill = page.getByTestId('power-source')
     await expect(pill).toHaveAttribute('data-state', 'unknown')
-    await expect(pill).not.toContainText('Battery')
+    await expect(pill).not.toContainText('Batería')
   })
 
   test('the overlay says so too', async ({ page }) => {
@@ -103,9 +103,9 @@ test.describe('Stalled telemetry', () => {
 
     const offline = page.getByTestId('qam-offline')
     await expect(offline).toBeVisible({ timeout: 8000 })
-    await expect(offline).toContainText('Offline')
+    await expect(offline).toContainText('Sin conexión')
     await expect(page.locator('.qam-dot')).not.toHaveClass(/\bon\b/)
-    await expect(page.locator('.qam-dot')).toHaveAttribute('title', 'offline')
+    await expect(page.locator('.qam-dot')).toHaveAttribute('title', 'sin conexión')
     await expect(page.locator('.qam-live')).toHaveAttribute('data-stale', 'true')
     // Offline, not "stalled": the frozen age the daemon last reported is not what is wrong.
     await expect(page.getByTestId('qam-stale')).toHaveCount(0)

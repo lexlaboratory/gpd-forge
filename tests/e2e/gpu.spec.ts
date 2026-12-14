@@ -45,22 +45,22 @@ test.describe('AMD GPU profiles', () => {
     await openSection(page, 'profiles')
 
     const current = page.getByTestId('gpu-current')
-    await expect(current).toContainText('Chill: on · 60')
+    await expect(current).toContainText('Chill: Activo · 60')
 
     // The three "not on" states must read differently. Collapsing them is how a panel starts lying:
     // "we could not ask" is not "this GPU cannot", and neither is "it is off".
-    await expect(current).toContainText('Image sharpening: not readable')
-    await expect(current).toContainText('Frame rate cap: not supported by this GPU')
-    await expect(current).toContainText('Anti-Lag: off')
+    await expect(current).toContainText('Nitidez de imagen: Sin lectura')
+    await expect(current).toContainText('Límite de FPS: Incompatible con esta GPU')
+    await expect(current).toContainText('Anti-Lag: Desactivado')
 
-    await expect(page.getByTestId('gpu-mode-profiles')).toContainText('gaming: Anti-Lag')
-    await expect(page.getByTestId('gpu-mode-profiles')).toContainText('battery: Chill')
+    await expect(page.getByTestId('gpu-mode-profiles')).toContainText('Turbo · Anti-Lag')
+    await expect(page.getByTestId('gpu-mode-profiles')).toContainText('Eco · Chill')
   })
 
   test('the Display page offers no Radeon image controls when GPU control is unavailable', async ({ page }) => {
     await new DashboardPage(page).goto()
     await openSection(page, 'display')
-    await expect(page.getByTestId('refresh-modes').or(page.getByText('Enumerating'))).toBeVisible()
+    await expect(page.getByTestId('refresh-modes')).toBeVisible()
     await expect(page.getByTestId('display-rsr')).toHaveCount(0)
     await expect(page.getByTestId('display-ris')).toHaveCount(0)
   })
@@ -89,7 +89,7 @@ test.describe('AMD GPU profiles', () => {
     await expect(page.getByTestId('display-ris')).toHaveCount(0)
     await expect(page.getByTestId('display-rsr-sharpness')).toBeDisabled()   // off: its sharpness does nothing
     await page.getByTestId('display-rsr-toggle').click()
-    await expect(page.getByTestId('toast-success')).toContainText('handed to the GPU agent')
+    await expect(page.getByTestId('toast-success')).toContainText('Solicitud para activar Radeon Super Resolution enviada a la GPU')
     expect(posted).toEqual([{ rsr: true }])
   })
 

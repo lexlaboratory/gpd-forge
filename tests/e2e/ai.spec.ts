@@ -23,7 +23,7 @@ test.describe('Agents / AI mode', () => {
 
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('ai-antistandby-status')).toContainText('Holding Windows awake')
+    await expect(page.getByTestId('ai-antistandby-status')).toContainText('Windows permanece activo')
 
     // toggling back off releases the manual hold (idempotent — never double-releases).
     await toggle.click()
@@ -45,7 +45,7 @@ test.describe('Agents / AI mode', () => {
     await expect(row.getByTestId('job-status')).toHaveText('running')
 
     // The daemon holds a real anti-standby lock for as long as this job stays "running".
-    await expect(page.getByTestId('ai-antistandby-status')).toContainText('Holding Windows awake')
+    await expect(page.getByTestId('ai-antistandby-status')).toContainText('Windows permanece activo')
   })
 
   // P3.2 — the keep-awake for inference GPD Forge did NOT start. The shipped default is observe-only,
@@ -56,7 +56,7 @@ test.describe('Agents / AI mode', () => {
     await dash.goto()
     await dash.pickMode('ai')
 
-    await expect(page.getByTestId('ai-inference-hold')).toContainText('Observing only')
+    await expect(page.getByTestId('ai-inference-hold')).toContainText('Solo observación')
     // Nothing is working in the default mock state, so no process may be attributed a hold.
     await expect(page.getByTestId('ai-inference-workers')).toHaveCount(0)
   })

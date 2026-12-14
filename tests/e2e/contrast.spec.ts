@@ -39,11 +39,11 @@ const PAIRS: [fg: string, bg: Bg][] = [
 
 type Rgba = [r: number, g: number, b: number, a: number]
 
-/** A 6-digit hex or an rgb()/rgba() value, as getComputedStyle returns a custom property; else null. */
+/** A 6- or 8-digit hex or an rgb()/rgba() value, as getComputedStyle returns a custom property; else null. */
 function parse(value: string): Rgba | null {
   const v = value.trim()
-  const hex = /^#([0-9a-f]{6})$/i.exec(v)
-  if (hex) return [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)).concat(1) as Rgba
+  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(v)
+  if (hex) return [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16)).concat(hex[2] ? parseInt(hex[2], 16) / 255 : 1) as Rgba
   const fn = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(v)
   return fn ? [Number(fn[1]), Number(fn[2]), Number(fn[3]), fn[4] === undefined ? 1 : Number(fn[4])] : null
 }

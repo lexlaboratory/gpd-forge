@@ -19,15 +19,7 @@ if ((Get-Item -LiteralPath $outputRoot).Attributes -band [IO.FileAttributes]::Re
 $maxFolderBytes=96MB
 $statusPath=Join-Path $outputRoot 'doctor.json'
 if($publish){$statusPath=Join-Path $env:ProgramData 'GPD Forge\doctor.json'}
-$recent=@()
-$incidents=@()
-if ([IO.File]::Exists($statusPath) -and (Get-Item -LiteralPath $statusPath).Length -le 256KB) {
-  try {
-    $previous=Get-Content -LiteralPath $statusPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $recent=@($previous.samples | Where-Object { $_.at } | Select-Object -Last 24)
-    $incidents=@($previous.incidents | Where-Object { $_.recordId } | Select-Object -Last 16)
-  } catch { Write-Warning 'Previous summary unreadable. Raw records remain in the ring.' }
-}
+$statusFailures=0
 $mutex = [Threading.Mutex]::new($false,'Local\GpdForgePowerEventsWatcher')
 $hasMutex = $false
 try { $hasMutex = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $hasMutex = $true }
@@ -73,6 +65,118 @@ function Write-ForgeStatus($Status) {
   if([IO.File]::Exists($script:statusPath)){[IO.File]::Replace($temp,$script:statusPath,[NullString]::Value)}
   else{[IO.File]::Move($temp,$script:statusPath)}
 }
+function Publish-ForgeStatus {
+  [CmdletBinding()]
+  param($Status)
+  # The private ring is the durable source. Failure to publish the derived view must never stop it.
+  try {
+    Write-ForgeStatus $Status
+    $script:statusFailures=0
+  } catch {
+    $script:statusFailures++
+    if ($script:statusFailures -eq 1) { Write-Warning 'Summary unavailable. Raw recording continues; publication will retry.' }
+  }
+}
+function Get-ForgeEventStart([DateTime]$Start,[bool]$RetryBaseline) {
+  if ($RetryBaseline) { return $Start.AddHours(-24) }
+  return $Start
+}
+function Convert-ForgeTimestamp($Value) {
+  if ($Value -is [DateTime]) { return $Value.ToUniversalTime().ToString('o') }
+  if ($Value -isnot [string] -or $Value -notmatch '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,7})?Z$') { return }
+  $parsed=[DateTimeOffset]::MinValue
+  if ([DateTimeOffset]::TryParse($Value,[ref]$parsed)) {return $parsed.UtcDateTime.ToString('o')}
+}
+function Convert-ForgeSample($Row,[switch]$Raw) {
+  if ($Raw) {
+    if ($Row.kind -ne 'sample') {return}
+    $t=$Row.api.telemetry.data
+    $pack=$Row.battery.readings | Where-Object { $_.active -is [bool] -and $_.active } | Select-Object -First 1
+    $Row=@{at=$Row.capturedUtc;ageMs=$t.sampleAgeMs;cpuC=$t.cpuTempC;gpuC=$t.gpuTempC;watts=$t.packageW;rpm=$t.fanRpm;voltageMv=$pack.voltageMv;batteryPct=$t.batteryPct;ac=$pack.powerOnline;tdp=$Row.api.tdp.data.observedStapmW}
+  }
+  $ts=Convert-ForgeTimestamp $Row.at
+  if (!$ts) { return }
+  # Both the previous status and raw files may contain arbitrary data. Publish only typed fields.
+  $clean=[ordered]@{at=$ts;ageMs=$null;ac=$null}
+  if (($Row.ageMs -is [long] -or $Row.ageMs -is [int]) -and $Row.ageMs -ge 0) {$clean.ageMs=$Row.ageMs}
+  if ($Row.ac -is [bool]) {$clean.ac=$Row.ac}
+  foreach ($key in 'cpuC','gpuC','watts','rpm','voltageMv','batteryPct','tdp') {
+    $v=$Row.$key
+    $clean[$key]=$null
+    if (($v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [decimal]) -and
+        ![double]::IsNaN($v) -and ![double]::IsInfinity($v)) { $clean[$key]=$v }
+  }
+  [pscustomobject]$clean
+}
+function Read-ForgeBoundedText([string]$Path,[long]$Limit) {
+  $item=Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+  if ($item.PSIsContainer -or $item.Attributes -band [IO.FileAttributes]::ReparsePoint -or $item.Length -gt $Limit) {return}
+  $file=[IO.File]::Open($Path,'Open','Read',([IO.FileShare]::Read -bor [IO.FileShare]::Delete))
+  try {
+    if ($file.Length -gt $Limit) { return }
+    $reader=[IO.StreamReader]::new($file,[Text.Encoding]::UTF8)
+    try { return $reader.ReadToEnd() } finally { $reader.Dispose() }
+  } finally { $file.Dispose() }
+}
+function Read-ForgeHistory([string]$BootAt) {
+  $recent=@{}
+  $before=@{}
+  $incidents=@()
+  if ([IO.File]::Exists($script:statusPath)) {
+    try {
+      $status=Read-ForgeBoundedText $script:statusPath 256KB | ConvertFrom-Json -ErrorAction Stop
+      foreach ($s in @($status.samples | Select-Object -Last 24)) {
+        $clean=Convert-ForgeSample $s
+        if ($clean -and $clean.at -le [DateTime]::UtcNow.ToString('o')) {
+          $recent[$clean.at]=$clean
+          if ($BootAt -and $clean.at -lt $BootAt) {$before[$clean.at]=$clean}
+        }
+      }
+      foreach ($i in @($status.incidents | Select-Object -Last 16)) {
+        $at=Convert-ForgeTimestamp $i.at
+        if (!$at -or $at -gt [DateTime]::UtcNow.ToString('o') -or $i.id -notin 41,6008,1001 -or $i.id -isnot [int] -or
+            !($i.recordId -is [long] -or $i.recordId -is [int]) -or $i.recordId -le 0) {continue}
+        $prior=@(foreach ($s in @($i.before | Select-Object -Last 6)) {
+          $clean=Convert-ForgeSample $s
+          if ($clean -and $clean.at -lt $at -and (!$BootAt -or $clean.at -lt $BootAt)) {$clean}
+        })
+        $incidents+=[pscustomobject]@{recordId=$i.recordId;id=$i.id;at=$at;before=@($prior | Sort-Object at)}
+      }
+    } catch {Write-Warning 'Summary unavailable. Recovering from bounded ring slots.'}
+  }
+  # Read only numbered slots before rotation. Traverse newest first, ignoring incomplete final lines.
+  # Match the timestamp cheaply before decoding large samples on a long-running boot.
+  $slots=foreach ($i in 0..11) {
+    $path=Join-Path $script:outputRoot ('slot-{0:D2}.jsonl' -f $i)
+    if ([IO.File]::Exists($path)) { Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
+  }
+  $seen=0; $pre=0
+  foreach ($slot in ($slots | Sort-Object LastWriteTimeUtc -Descending)) {
+    if ($seen -ge 24 -and (!$BootAt -or $pre -ge 6)) {break}
+    try { $text=Read-ForgeBoundedText $slot.FullName 8MB } catch {continue}
+    if (!$text) {continue}
+    $end=$text.LastIndexOf([char]10)
+    while ($end -gt 0 -and ($seen -lt 24 -or ($BootAt -and $pre -lt 6))) {
+      $start=$text.LastIndexOf([char]10,$end-1)+1
+      $length=$end-$start
+      $end=$start-1
+      if ($length -le 0 -or $length -gt 256KB) {continue}
+      $line=$text.Substring($start,$length)
+      if ($seen -ge 24 -and $line -match '"capturedUtc":"([0-9T:Z.-]+)"' -and $Matches[1] -ge $BootAt) {continue}
+      try {
+        $s=Convert-ForgeSample ($line | ConvertFrom-Json -ErrorAction Stop) -Raw
+        if (!$s -or $s.at -gt [DateTime]::UtcNow.ToString('o')) {continue}
+        if ($seen -lt 24) { $recent[$s.at]=$s; $seen++ }
+        if ($BootAt -and $s.at -lt $BootAt) {$before[$s.at]=$s; $pre++}
+      } catch {continue}
+    }
+  }
+  $prior=@($before.Values | Sort-Object at | Select-Object -Last 6)
+  foreach ($i in $incidents) {
+    if ($BootAt -and $i.at -ge $BootAt -and !$i.before.Count) {$i.before=$prior}
+  }
+  [pscustomobject]@{samples=@($recent.Values | Sort-Object at | Select-Object -Last 24);before=$prior;incidents=$incidents}
+}
 function Add-DurableJsonLine($Object) {
   $line = ($Object | ConvertTo-Json -Depth 8 -Compress) + [char]10
   $encoded = [Text.UTF8Encoding]::new($false).GetBytes($line)
@@ -111,6 +215,11 @@ function Convert-Event($Event, [string]$Phase) {
   [pscustomobject]@{ phase=$Phase; id=$Event.Id; provider=$Event.ProviderName; recordId=$Event.RecordId; timeUtc=$Event.TimeCreated.ToUniversalTime().ToString('o'); timeLocal=$Event.TimeCreated.ToString('o'); eventData=$data }
 }
 function Read-SystemEvents([DateTime]$Since, [int]$MaxEvents) {
+  # Provider initialization can throw a terminating error even with SilentlyContinue.
+  try { Read-ForgeEventsCore $Since $MaxEvents }
+  catch { [pscustomobject]@{status='unknown';events=@();error='System event query unavailable.'} }
+}
+function Read-ForgeEventsCore([DateTime]$Since, [int]$MaxEvents) {
   $events = @()
   $errors = @()
   $queryErrors = @()
@@ -130,9 +239,13 @@ $boot = try {
   [pscustomobject]@{ status='ok'; lastBootUtc=([DateTime]$lastBoot).ToUniversalTime().ToString('o'); lastBootLocal=([DateTime]$lastBoot).ToString('o'); error=$null }
 } catch { [pscustomobject]@{ status='unknown'; lastBootUtc=$null; lastBootLocal=$null; error=$_.Exception.Message } }
 try {
+  $history=Read-ForgeHistory $boot.lastBootUtc
+  $recent=$history.samples
+  $incidents=$history.incidents
   $header = [pscustomobject]@{ kind='header'; schemaVersion=1; startedUtc=$watchStarted.UtcDateTime.ToString('o'); startedLocal=$watchStarted.ToString('o'); lastBoot=$boot; durationMinutes=$DurationMinutes; intervalSeconds=$IntervalSeconds; source='read-only GPD Forge local APIs + root/WMI BatteryStatus + System event log'; eventsLookbackHours=24; maxFileBytes=$maxBytes; maxFolderBytes=$maxFolderBytes }
   if (-not (Add-DurableJsonLine $header)) { throw 'Output directory or file size limit reached before header; no existing logs were removed.' }
-  $baseline = Read-SystemEvents (Get-Date).AddHours(-24) 200
+  $baseline = Read-SystemEvents (Get-ForgeEventStart $watchStarted.LocalDateTime $true) 200
+  $retryBaseline=$baseline.status -eq 'unknown'
   $pendingEvents=@()
   foreach ($event in $baseline.events) {
     $eventSeen[[string]$event.RecordId] = $true
@@ -144,7 +257,8 @@ try {
   }
   while ($watchClock.Elapsed.TotalMinutes -lt $DurationMinutes -and $stopReason -ne 'sizeLimit') {
     $captured = [DateTimeOffset]::Now
-    $eventResult = Read-SystemEvents $watchStarted.LocalDateTime 200
+    $eventResult = Read-SystemEvents (Get-ForgeEventStart $watchStarted.LocalDateTime $retryBaseline) 200
+    $retryBaseline=$retryBaseline -and $eventResult.status -eq 'unknown'
     $newEvents = @()
     foreach ($event in $eventResult.events) {
       $key = [string]$event.RecordId
@@ -164,16 +278,14 @@ try {
       if (!$known -or $e.recordId -in $incidents.recordId){continue}
       $before=@()
       if($boot.lastBootUtc -and $e.timeUtc -ge $boot.lastBootUtc) {
-        $before=@($recent | Where-Object {$_.at -lt $boot.lastBootUtc} | Select-Object -Last 6)
+        $before=$history.before
       }
       $incidents=@(($incidents + @([pscustomobject]@{recordId=$e.recordId;id=$e.id;at=$e.timeUtc;before=$before})) | Select-Object -Last 16)
     }
     $pendingEvents=@()
-    $t=$record.api.telemetry.data
-    $pack=$record.battery.readings | Where-Object active | Select-Object -First 1
-    $sample=[pscustomobject]@{at=$record.capturedUtc;ageMs=$t.sampleAgeMs;cpuC=$t.cpuTempC;gpuC=$t.gpuTempC;watts=$t.packageW;rpm=$t.fanRpm;voltageMv=$pack.voltageMv;batteryPct=$t.batteryPct;ac=$pack.powerOnline;tdp=$record.api.tdp.data.observedStapmW}
+    $sample=Convert-ForgeSample $record -Raw
     $recent=@(($recent+@($sample)) | Select-Object -Last 24)
-    Write-ForgeStatus @{samples=$recent;incidents=$incidents;eventsReadable=($eventResult.status -ne 'unknown');intervalSeconds=$IntervalSeconds}
+    Publish-ForgeStatus @{samples=$recent;incidents=$incidents;eventsReadable=($eventResult.status -ne 'unknown');intervalSeconds=$IntervalSeconds}
     $sampleCount++
     $spent=([DateTimeOffset]::Now-$captured).TotalSeconds
     $remaining = [Math]::Min([Math]::Max(0.1,$IntervalSeconds-$spent),[Math]::Max(0.1,($DurationMinutes * 60) - $watchClock.Elapsed.TotalSeconds))
@@ -181,7 +293,7 @@ try {
   }
 } finally {
   if ($stream) {
-    try { [void](Add-DurableJsonLine ([pscustomobject]@{kind='footer';endedUtc=[DateTimeOffset]::UtcNow.ToString('o');elapsedSeconds=[Math]::Round($watchClock.Elapsed.TotalSeconds,2);sampleCount=$sampleCount;stopReason=$stopReason;bytesWritten=$bytesWritten})) } catch {}
+    try { [void](Add-DurableJsonLine ([pscustomobject]@{kind='footer';endedUtc=[DateTimeOffset]::UtcNow.ToString('o');elapsedSeconds=[Math]::Round($watchClock.Elapsed.TotalSeconds,2);sampleCount=$sampleCount;stopReason=$stopReason;pendingSummaryFailures=$statusFailures;bytesWritten=$bytesWritten})) } catch {}
     $stream.Dispose()
   }
   if ($hasMutex) { $mutex.ReleaseMutex() }

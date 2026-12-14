@@ -44,7 +44,8 @@ test.describe('Mode panels', () => {
 
     const findings = page.getByTestId('standby-sleepstudy')
     await expect(findings).toBeVisible()
-    await expect(findings).toContainText('did not wake up')
+    await expect(findings).toContainText('Fallo al reanudar')
+    await expect(findings).toContainText('did not come back on its own')
     await expect(findings).toContainText('0x133')
 
     // "Not sampled yet" and "sampled, nothing found" must not be showing at the same time.

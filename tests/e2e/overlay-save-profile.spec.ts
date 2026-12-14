@@ -3,7 +3,7 @@
 // F1 (2026-09-25). Mid-game, with a controller in hand, the settings that feel right are already in
 // force: this captures them (TDP, frame cap, fan) into the game's rule in one press. The game is the
 // app presenting frames, else the app a rule decided on (`lastMatch.process` with a `ruleId`) — which
-// the mock fixes as `steam`, a seeded rule. That rule's overrides are cleared after every test.
+// the tests supply as `steam`, a seeded rule. That rule's overrides are cleared after every test.
 import { test, expect, type APIRequestContext, type Page } from './fixtures'
 
 const API = 'http://127.0.0.1:8799'
@@ -33,7 +33,19 @@ const tdpBody = (watts: number) => ({
   attempts: 1, atUtc: '2026-09-25T10:00:00Z', note: null, manualStapmW: null, intentStapmW: watts,
 })
 
-async function openOverlay(page: Page) {
+async function openOverlay(page: Page, autoProfiles = false) {
+  // Supply the seeded rule as an explicit match. The manual mock has no focus worker.
+  await page.route(`${API}/sessions*`, route => route.fulfill({ json: { fpsAvailable: true, current: null, sessions: [] } }))
+  await page.route(`${API}/app-rules`, async route => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch()
+    const info = await response.json()
+    const steam = info.rules.find((r: { match: string }) => r.match === 'steam')
+    await route.fulfill({ response, json: { ...info, autoProfiles, lastMatch: {
+      process: 'steam', ruleId: steam.id, match: steam.match, mode: steam.mode, acConnected: true,
+      atUtc: '2026-09-25T10:00:00Z',
+    } } })
+  })
   await page.goto('/overlay.html')
   await expect(page.getByTestId('qam')).toBeVisible()
   const save = page.getByTestId('qam-save-profile')
@@ -70,7 +82,12 @@ test.describe('Overlay: save as profile for this game', () => {
     expect(saved.overrides).toMatchObject({ stapmW: tdp, fanMode: 'Quiet', frameCapFps: null })
     // The mode a seeded rule picks is not the overlay's to change.
     expect(saved.mode).toBe('gaming')
-    // And the profile now in force shows in the header.
+    // A save alone never activates the profile. An independently applied profile must appear.
+    await expect(page.getByTestId('qam-profile')).toHaveCount(0)
+    await page.route(`${API}/profiles/active`, route => route.fulfill({ json: {
+      active: true, game: 'steam', ruleId: saved.id, match: saved.match, mode: saved.mode,
+      applied: saved.overrides, skipped: [], superseded: [], freeze: [], sinceUtc: '2026-09-25T10:00:00Z',
+    } }))
     await expect(page.getByTestId('qam-profile')).toContainText(`${tdp} W`, { timeout: 8000 })
   })
 
@@ -131,7 +148,7 @@ test.describe('Overlay: save as profile for this game', () => {
     await page.goto('/overlay.html')
     await expect(page.getByTestId('qam')).toBeVisible()
     await expect(page.getByTestId('qam-save-profile')).toBeDisabled()
-    await expect(page.getByTestId('qam-save-profile')).toContainText('No game in front')
+    await expect(page.getByTestId('qam-save-profile')).toContainText('No hay juego activo')
   })
 
   // F1 audit round 1: the capture took the stepper's value, seeded once from the last write by ANY
@@ -161,7 +178,7 @@ test.describe('Overlay: save as profile for this game', () => {
     await expect(page.getByTestId('qam-fan-Balanced')).toHaveAttribute('aria-checked', 'true')
 
     await page.getByTestId('qam-fan-Quiet').click()
-    await expect(page.getByTestId('toast-error')).toContainText('Fan was not changed')
+    await expect(page.getByTestId('toast-error')).toContainText('No se cambió el ventilador')
     await expect(page.getByTestId('qam-fan-Balanced')).toHaveAttribute('aria-checked', 'true')
 
     await page.getByTestId('qam-save-profile').click()
@@ -183,7 +200,7 @@ test.describe('Overlay: save as profile for this game', () => {
     await page.goto('/overlay.html')
     await expect(page.getByTestId('qam')).toBeVisible()
     await expect(page.getByTestId('qam-save-profile')).toBeDisabled()
-    await expect(page.getByTestId('qam-save-profile')).toContainText('No game in front')
+    await expect(page.getByTestId('qam-save-profile')).toContainText('No hay juego activo')
   })
 
   // F1 audit round 2 (2026-09-25): the recorder's `current` is whatever FrameTarget chose, and with no
@@ -202,7 +219,7 @@ test.describe('Overlay: save as profile for this game', () => {
       await page.goto('/overlay.html')
       await expect(page.getByTestId('qam')).toBeVisible()
       await expect(page.getByTestId('qam-save-profile')).toBeDisabled()
-      await expect(page.getByTestId('qam-save-profile')).toContainText('No game in front')
+      await expect(page.getByTestId('qam-save-profile')).toContainText('No hay juego activo')
     }
   })
 
@@ -294,20 +311,16 @@ test.describe('Overlay: save as profile for this game', () => {
   // toast still said "Saved as the steam profile: 22 W", as if it would. It still saves — the rules are
   // the user's data either way — but says it will not apply.
   test('with auto-profiles off, the save says the profile will not apply', async ({ page, request }) => {
-    const real = await (await request.get(`${API}/app-rules`)).json()
-    await page.route(`${API}/app-rules`, (route) => route.request().method() === 'GET'
-      ? route.fulfill({ json: { ...real, autoProfiles: false } })
-      : route.continue())
-    await openOverlay(page)
+    await openOverlay(page, false)
     await page.getByTestId('qam-save-profile').click()
-    await expect(page.getByTestId('toast-success')).toContainText('will not apply')
+    await expect(page.getByTestId('toast-success')).toContainText('sin activación automática')
     expect((await steamRule(request)).overrides).not.toBeNull()
   })
 
-  test('with auto-profiles on, the save does not say it will not apply', async ({ page }) => {
-    await openOverlay(page)
+  test('with legacy auto-profiles on, the save does not say it will not apply', async ({ page }) => {
+    await openOverlay(page, true)
     await page.getByTestId('qam-save-profile').click()
     await expect(page.getByTestId('toast-success')).toBeVisible()
-    await expect(page.getByTestId('toast-success')).not.toContainText('will not apply')
+    await expect(page.getByTestId('toast-success')).not.toContainText('sin activación automática')
   })
 })

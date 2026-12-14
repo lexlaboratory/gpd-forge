@@ -2,7 +2,7 @@
 
 ## Health
 
-Read GET /health and inspect watchdog.state. Startup reports starting. The first full control tick with recent telemetry changes this to ready. Six seconds without a sample produces sampler-stalled. Fifteen seconds without a completed control tick while samples still arrive produces control-stalled. Both set ok to false while keeping the endpoint reachable. Recovery clears the warning. An HTTP timeout still needs an external check. Starting a second controller during a stalled write is unsafe.
+Read GET /health and inspect watchdog.state. Startup reports starting. The first full control tick with recent telemetry changes this to ready. Six seconds without a sample produces sampler-stalled. Fifteen seconds without a completed control tick while samples still arrive produces control-stalled. When fan control is enabled, six seconds without a completed fan tick produces fan-stalled. Each stall sets ok to false while keeping the endpoint reachable. Recovery clears the warning. An HTTP timeout still needs an external check. Starting a second controller during a stalled write is unsafe.
 
 ## Isolated telemetry
 
@@ -10,7 +10,7 @@ An installation with hardware enabled launches its CPU hardware monitor in a sep
 
     .\scripts\install-gpd-forge.ps1 -EnableGpuTemperature
 
-For a previously driverless installation the hardware gate also requires explicit -EnableHardware. That flag enables the normal hardware backends as well. Keep the driverless configuration if only WMI is desired. To remove the GPU temperature permission use -DisableGpuTemperature. The service requires both GPDFORGE_ENABLE_HARDWARE=1 and GPDFORGE_ENABLE_GPU_TEMPERATURE=1. The Radeon settings agent and this temperature helper have independent permissions.
+For a previously driverless installation the hardware gate also requires explicit -EnableHardware. That flag enables the normal hardware backends as well. Keep the driverless configuration if only WMI is desired. To remove the GPU temperature permission use -DisableGpuTemperature. The service requires both GPDFORGE_ENABLE_HARDWARE=1 and GPDFORGE_ENABLE_GPU_TEMPERATURE=1. The Radeon settings agent and this temperature helper have independent permissions. Maintenance preserves an existing Radeon profiles opt-in. Use -DisableGpuProfiles to remove it explicitly.
 
 Check GET /telemetry after several samples. A missing GPU value is valid on unsupported devices. Each process has one outstanding request and a three-second response deadline. A failed CPU helper waits ten seconds before retrying. The optional GPU process waits five minutes. The service never waits for a GPU result before publishing CPU, battery and fan data. A pending GPU response older than three seconds at resume is discarded. Isolation protects against a helper crash. Kernel driver faults remain possible. Hardware validation is pending.
 

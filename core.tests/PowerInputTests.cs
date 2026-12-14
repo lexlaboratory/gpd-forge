@@ -26,6 +26,17 @@ public class PowerInputTests
     }
 
     [Fact]
+    public void Only_an_explicitly_active_battery_can_supply_the_reading()
+    {
+        var missing = new PowerInputMonitor.BatteryRow(null, true, 9000, 30000);
+        var stale = new PowerInputMonitor.BatteryRow(false, true, 17000, 8000);
+        var active = new PowerInputMonitor.BatteryRow(true, false, 0, 20000);
+        Assert.Equal(active, PowerInputMonitor.SelectBattery([missing, stale, active]));
+        Assert.Equal(default, PowerInputMonitor.SelectBattery([missing, stale]));
+        Assert.Equal(default, PowerInputMonitor.SelectBattery([]));
+    }
+
+    [Fact]
     public async Task Multiple_requests_share_one_WMI_probe()
     {
         int reads = 0;

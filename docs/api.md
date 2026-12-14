@@ -1233,12 +1233,19 @@ a handheld with no vendor recovery path would be the most dangerous thing in thi
 assistant that implied it might is not much better.
 
 ### `GET /settings/export`  ·  `POST /settings/import`  (settings backup / restore)
+
+Before committing an import, Forge checks the requested file-backed destinations for locks,
+read-only files and invalid paths. Each file commits separately. If a later write fails, HTTP
+503 identifies the failed section in `failed` and includes `applied` only when earlier
+sections were saved. Refresh those settings before retrying. A fan export reads duty,
+curve and the persistent mode together, even if a game override is active.
+
 - `GET /settings/export → { modePresets: Record<ModeId, Preset>, guardian: Guardian-config,
-  fanMode: string, brightness: number | null, powerSource: PowerSource-config, autoFps: AutoFps }`
+  fanMode: string, fanCurve: CustomFanCurve | null, fanManualDuty: number, brightness: number | null, powerSource: PowerSource-config, autoFps: AutoFps }`
   — a straightforward aggregation of every tunable above; no new persistence layer, this just reads
   the same services `GET /profiles`, `GET /guardian`, `GET /fan`, `GET /display`, `GET
   /power-source`, and `GET /auto-fps` each already expose.
-- `POST /settings/import { modePresets?, guardian?, fanMode?, brightness?, powerSource?, autoFps? }
+- `POST /settings/import { modePresets?, guardian?, fanMode?, fanManualDuty?, fanCurve?, brightness?, powerSource?, autoFps? }
   → { applied: string[] }` — tolerant: every top-level section is optional and applied only if
   present (unknown JSON fields are ignored), and each section goes through the exact same
   clamping/merge its own POST endpoint uses (e.g. `modePresets` entries are clamped via

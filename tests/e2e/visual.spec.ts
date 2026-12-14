@@ -5,7 +5,8 @@ import { openSection } from './pages/navigation'
 // blank page or a grid of "--" tiles: both shipped in one day. This spec is the eye the rest of the
 // suite does not have. It pins every section, in both themes, at the three sizes this app is
 // actually used at:
-//   1024x720  the size the Tauri window opens at
+//   480x620   the size the compact Tauri window opens at
+//   1024x720  a resized window
 //   1280x800  the GPD Win 4 panel
 //    720x600  below the 60rem breakpoint where the sidebar collapses into a top strip
 //
@@ -34,9 +35,11 @@ import { test, expect, type Page } from './fixtures'
 
 // Must match the VITE_FORGE_API baked into the preview build by playwright.config.ts — that is the
 // origin the UI fetches from, and therefore the one to intercept.
-const API = 'http://127.0.0.1:8799'
+const API = process.env.VITE_FORGE_API ?? 'http://127.0.0.1:8799'
+if (!/^http:\/\/127\.0\.0\.1:879[89]$/.test(API)) throw new Error('Only use a local visual test daemon.')
 
 const VIEWPORTS = [
+  { name: '480x620', width: 480, height: 620 },
   { name: '1024x720', width: 1024, height: 720 },
   { name: '1280x800', width: 1280, height: 800 },
   { name: '720x600', width: 720, height: 600 },
@@ -82,7 +85,7 @@ const GAMES_RULES = {
     },
   ],
   modes: ['battery', 'windows', 'gaming', 'ai'],
-  autoProfiles: true,
+  autoProfiles: false,
   lastMatch: null,
 }
 const GAMES_ACTIVE = {
@@ -109,7 +112,14 @@ const FIXTURES: Record<string, unknown> = {
     fanDutyPct: 45, fps: 60, fps1PctLow: 48, batteryPct: 78, dischargeW: 18.2,
     acConnected: false, tdpVerified: true,
   },
-  '/mode': { active: 'windows', auto: true, decidedBy: null },
+  '/mode': { active: 'windows', auto: false, decidedBy: null },
+  '/doctor': {
+    state: 'live', eventsReadable: true, intervalSeconds: 5, incidents: [],
+    samples: [{ at: '2026-09-25T10:00:00Z', ageMs: 100, cpuC: 62, gpuC: null, watts: 12,
+      rpm: 3200, voltageMv: 11980, batteryPct: 75, ac: false, tdp: 15 }],
+  },
+  '/power-input': { sampledAt: null, charging: null, chargeW: null, remainingWh: null, dockHint: null, typeCHint: null },
+  '/audit': { capacity: 100, total: 0, failed: 0, unconfirmed: 0, writes: [] },
   // The Power page's fixed-GPU-clock card (2026-10-13), frozen at automatic.
   '/gpu/clock': {
     supported: true, forcedMhz: null, sinceUtc: null, minMhz: 400, maxMhz: 2900, resetsOnRestart: true,
@@ -163,6 +173,14 @@ const FIXTURES: Record<string, unknown> = {
     standby: { stapmW: 15, fastW: 20, slowW: 17, tctlC: 92 },
   },
   '/fan': { mode: 'Auto', manualDuty: 128, controllable: true },
+  // The live mock measures hours since startup. Even with reduced motion the label
+  // changes at every six-minute rounding boundary during a long suite.
+  '/battery/charge-guard': {
+    enabled: true, highSocPct: 95, alertAfterHours: 4, coolWhileCharging: false, coolToW: 15,
+    totalHoursAtHighSoc: 37.5, episodes: 9, episodeStartedUtc: '2026-09-25T05:00:00Z',
+    episodeHours: 5, canStopCharging: false,
+    advisory: 'GPD Forge no puede detener la carga en este equipo.',
+  },
   '/battery/budget': {
     minutesRemaining: 78, remainingWh: 40.2, dischargeW: 18.4,
     projections: [
@@ -408,7 +426,7 @@ for (const vp of VIEWPORTS) {
           await page.goto('/', { waitUntil: 'domcontentloaded' })
           // "Live" means the first telemetry response landed: before it, every tile reads "--" and
           // the offline banner is still on screen.
-          await expect(page.getByTestId('conn')).toHaveText('Live', { timeout: 15_000 })
+          await expect(page.getByTestId('conn')).toHaveText('En vivo', { timeout: 15_000 })
           await settle(page)
 
           for (const id of SECTIONS) {
@@ -427,8 +445,8 @@ for (const vp of VIEWPORTS) {
             ? route.fulfill({ json: GAMES_RULES }) : route.continue())
           await page.route(`${API}/profiles/active`, (route) => route.fulfill({ json: GAMES_ACTIVE }))
           await page.goto('/#games', { waitUntil: 'domcontentloaded' })
-          await expect(page.getByTestId('conn')).toHaveText('Live', { timeout: 15_000 })
-          await expect(page.getByTestId('games-state-cyberpunk2077')).toHaveText('Profile')
+          await expect(page.getByTestId('conn')).toHaveText('En vivo', { timeout: 15_000 })
+          await expect(page.getByTestId('games-state-cyberpunk2077')).toHaveText('Perfil')
           await expect(page.getByTestId('games-live-cyberpunk2077')).toBeVisible()
           await settle(page)
           await expect.soft(page).toHaveScreenshot(`games-${theme}-${vp.name}.png`, { fullPage: true })
@@ -471,7 +489,7 @@ test.describe('density: pad', () => {
     test.setTimeout(60_000)
     await prepare(page, { theme: 'dark', density: 'pad' })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('conn')).toHaveText('Live', { timeout: 15_000 })
+    await expect(page.getByTestId('conn')).toHaveText('En vivo', { timeout: 15_000 })
     await expect(page.locator('html')).toHaveAttribute('data-density', 'pad')
     await settle(page)
     await expect.soft(page).toHaveScreenshot('dashboard-pad-dark-1024x720.png', { fullPage: true })
@@ -489,7 +507,7 @@ test.describe('density: pad, collapsed sidebar', () => {
     test.setTimeout(60_000)
     await prepare(page, { theme: 'dark', density: 'pad' })
     await page.goto('/', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('conn')).toHaveText('Live', { timeout: 15_000 })
+    await expect(page.getByTestId('conn')).toHaveText('En vivo', { timeout: 15_000 })
     await settle(page)
     await expect(page).toHaveScreenshot('dashboard-pad-dark-720x600.png', { fullPage: true })
   })

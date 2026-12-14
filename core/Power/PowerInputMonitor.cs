@@ -47,28 +47,30 @@ public sealed class PowerInputMonitor(Func<PowerInput> sample)
         catch (TimeoutException) { return PowerInput.Unknown; }
     }
 
+    internal readonly record struct BatteryRow(bool? Active, bool? Charging, uint? Rate, uint? Capacity);
+
+    internal static BatteryRow SelectBattery(IEnumerable<BatteryRow> rows) =>
+        rows.FirstOrDefault(row => row.Active == true);
+
+    private static IEnumerable<BatteryRow> ReadBatteries()
+    {
+        using var reader = new ManagementObjectSearcher(@"root\WMI",
+            "SELECT Active, Charging, ChargeRate, RemainingCapacity FROM BatteryStatus");
+        using var rows = reader.Get();
+        foreach (ManagementObject row in rows)
+        {
+            using (row)
+                yield return new BatteryRow(row["Active"] as bool?, row["Charging"] as bool?,
+                    row["ChargeRate"] as uint?, row["RemainingCapacity"] as uint?);
+        }
+    }
+
     public static PowerInput ReadWindows()
     {
         if (!OperatingSystem.IsWindows()) return PowerInput.Unknown;
-        bool? charging = null;
-        uint? rate = null, capacity = null;
         var sampledAt = DateTimeOffset.UtcNow;
-        try
-        {
-            using var reader = new ManagementObjectSearcher(@"root\WMI",
-                "SELECT Charging, ChargeRate, RemainingCapacity FROM BatteryStatus");
-            using var rows = reader.Get();
-            foreach (ManagementObject row in rows)
-            {
-                using (row)
-                {
-                    charging = row["Charging"] as bool?;
-                    rate = row["ChargeRate"] as uint?;
-                    capacity = row["RemainingCapacity"] as uint?;
-                }
-                break;
-            }
-        }
+        BatteryRow battery = default;
+        try { battery = SelectBattery(ReadBatteries()); }
         catch (Exception) { /* Optional battery fields can be missing. */ }
         List<string>? devices = null;
         try
@@ -82,6 +84,6 @@ public sealed class PowerInputMonitor(Func<PowerInput> sample)
             devices = names;
         }
         catch (Exception) { /* PnP can be unavailable independently of the battery. */ }
-        return PowerInput.From(charging, rate, capacity, devices, sampledAt);
+        return PowerInput.From(battery.Charging, battery.Rate, battery.Capacity, devices, sampledAt);
     }
 }

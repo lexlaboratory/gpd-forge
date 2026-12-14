@@ -104,7 +104,7 @@ body {
 :root[data-density=pad] .shell :is(.dc-step button,.dc-glass button,.dc-source select,.dc-clock,.dc summary) {
   min-height:44px;
 }
-:root[data-density=pad] .dc-adjust input { min-height:40px }
+:root[data-density=pad] .dc-adjust input { min-height:44px }
 :root[data-density=pad] .shell .dc-step button { min-width:40px }
 :root[data-density=pad] .dc summary { display:list-item; padding:12px }
 @media (max-width:399px) {

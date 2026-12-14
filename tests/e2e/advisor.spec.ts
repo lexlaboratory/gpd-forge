@@ -7,6 +7,7 @@
 // Seeded ceilings sit BELOW the limit in force (2026-10-11): a ceiling is advice to lower, and one
 // above the limit — "Hold 25 W" for an app at 12 W — is no longer offered. The live game runs at the
 // mock's 15 W; hades2 is not live, so its limit is the one its profile holds.
+import { DashboardPage } from './pages/DashboardPage'
 import { test, expect, type APIRequestContext } from './fixtures'
 
 const API = 'http://127.0.0.1:8799'
@@ -39,6 +40,7 @@ test.describe('Forge Advisor', () => {
     await request.post(`${API}/mode`, { data: { name: 'gaming' } })
     try {
       await page.goto('/')
+      await new DashboardPage(page).expandDiagnostics()
       const item = page.getByTestId('advisor').getByTestId('advisor-item-battery_mode')
       await expect(item).toContainText('Switch to Gaming (battery)')
       await expect(item).toContainText('52 FPS')
@@ -50,7 +52,12 @@ test.describe('Forge Advisor', () => {
 
   test('nothing to suggest shows no card', async ({ page, request }) => {
     await seed(request, {})
+    // A closed drawer has no Advisor at all. Require the actual daemon answer before
+    // making a negative assertion so this cannot pass when the card never mounted.
+    const response = page.waitForResponse(r => r.url().endsWith('/advisor/suggestions'))
     await page.goto('/')
+    await new DashboardPage(page).expandDiagnostics()
+    expect((await (await response).json()).suggestions).toEqual([])
     await expect(page.getByTestId('stat-cpu')).toBeVisible()
     await expect(page.getByTestId('advisor')).toHaveCount(0)
   })
@@ -58,6 +65,7 @@ test.describe('Forge Advisor', () => {
   test('Apply on the Dashboard writes the suggestion into the game profile and records it', async ({ page, request }) => {
     await seed(request, { cyberpunk2077: 12.4 })
     await page.goto('/')
+    await new DashboardPage(page).expandDiagnostics()
     const card = page.getByTestId('advisor')
     await expect(card.getByTestId('advisor-game')).toContainText('cyberpunk2077')
     await expect(card.getByTestId('advisor-item-stapm_ceiling')).toContainText('Hold 12 W')
@@ -75,7 +83,12 @@ test.describe('Forge Advisor', () => {
 
   test('a ceiling at or above the limit in force is not offered', async ({ page, request }) => {
     await seed(request, { cyberpunk2077: 24.6 })
+    // A closed drawer has no Advisor at all. Require the actual daemon answer before
+    // making a negative assertion so this cannot pass when the card never mounted.
+    const response = page.waitForResponse(r => r.url().endsWith('/advisor/suggestions'))
     await page.goto('/')
+    await new DashboardPage(page).expandDiagnostics()
+    expect((await (await response).json()).suggestions).toEqual([])
     await expect(page.getByTestId('stat-cpu')).toBeVisible()
     await expect(page.getByTestId('advisor-item-stapm_ceiling')).toHaveCount(0)
   })

@@ -31,5 +31,52 @@ try {
   $bad=$false
   try { $statusPath=$legacy+'\invalid';Write-ForgeStatus @{a=3} } catch {$bad=$true}
   if(!$bad){throw 'write failure hidden'}
+  # Simulate a locked/unavailable summary. Raw capture must continue until the next publish.
+  $maxBytes=8MB
+  $statusFailures=0
+  Publish-ForgeStatus @{samples=@()} -WarningAction SilentlyContinue
+  if($statusFailures -ne 1){ throw 'summary failure did not degrade gracefully' }
+  if(!(Add-DurableJsonLine @{kind='sample';seq=100})){throw 'recording stopped after publish failure'}
+  $stream.Dispose(); $stream=$null
+  $statusPath=Join-Path $outputRoot 'status.json'
+  Publish-ForgeStatus @{samples=@();healthy=$true}
+  if($statusFailures -ne 0 -or !(Get-Content $statusPath -Raw | ConvertFrom-Json).healthy){throw 'summary never recovered'}
+
+  # Fixed slots only. Keep the six newest pre-boot samples, discard torn lines and private fields.
+  $outputRoot=Join-Path $outputRoot 'recovery'
+  [IO.Directory]::CreateDirectory($outputRoot) | Out-Null
+  $now=[DateTimeOffset]::UtcNow.AddDays(-2)
+  $bootAt=$now.UtcDateTime.ToString('o')
+  $statusPath=Join-Path $outputRoot 'doctor.json'
+  [IO.File]::WriteAllText($statusPath,'{')
+  for($i=0;$i -lt 40;$i++){
+    $raw=@{kind='sample';capturedUtc=$now.AddSeconds($i-8).UtcDateTime.ToString('o')
+      api=@{telemetry=@{data=@{cpuTempC=$i;sampleAgeMs=12;gpuTempC='private';batteryPct=40;privateField='private'}}
+        tdp=@{data=@{observedStapmW=12}}}
+      battery=@{readings=@(@{active=$true;voltageMv=12050;powerOnline=$false;instanceName='private'})}}
+    $slot=if($i -lt 5){'slot-00.jsonl'}else{'slot-01.jsonl'}
+    [IO.File]::AppendAllText((Join-Path $outputRoot $slot),($raw | ConvertTo-Json -Depth 8 -Compress)+[char]10)
+  }
+  [IO.File]::AppendAllText((Join-Path $outputRoot 'slot-01.jsonl'),'{')
+  $raw.capturedUtc=$now.AddMilliseconds(-1).UtcDateTime.ToString('o')
+  [IO.File]::WriteAllText((Join-Path $outputRoot 'slot-12.jsonl'),($raw | ConvertTo-Json -Depth 8 -Compress)+[char]10)
+  $history=Read-ForgeHistory $bootAt
+  if($history.samples.Count -ne 24 -or $history.samples[-1].cpuC -ne 39){throw 'latest window not restored'}
+  if(($history.before.cpuC -join ',') -ne '2,3,4,5,6,7'){throw 'wrong pre-boot evidence'}
+  if($history.before[-1].ac -ne $false -or $history.before[-1].voltageMv -ne 12050 -or $history.before[-1].tdp -ne 12){throw 'lost power evidence'}
+  if(($history | ConvertTo-Json -Depth 9) -match 'private'){throw 'private data leaked'}
+  $incident=@{recordId=50;id=41;at=$now.AddSeconds(10).UtcDateTime.ToString('o');before=@();secret='private'}
+  Write-ForgeStatus @{samples=$history.samples;incidents=@($incident)}
+  $history=Read-ForgeHistory $bootAt
+  if($history.incidents.Count -ne 1 -or $history.incidents[0].before.Count -ne 6){throw 'empty incident not repaired'}
+  if(($history | ConvertTo-Json -Depth 9) -match 'private'){throw 'prior summary data leaked'}
+  # Baseline errors must keep the 24 h lookback until a complete query succeeds.
+  $start=$now.LocalDateTime
+  if((Get-ForgeEventStart $start $true) -ne $start.AddHours(-24)){throw 'lost baseline lookback'}
+  if((Get-ForgeEventStart $start $false) -ne $start){throw 'baseline did not finish'}
+  function Read-ForgeEventsCore { throw 'private provider exception text' }
+  $result=Read-SystemEvents $start 200
+  if($result.status -ne 'unknown' -or $result.error -match 'private'){throw 'unhandled event failure'}
+  'PASS transient status failure, retry, boot boundary, ring recovery, typed projection and baseline retry'
   'PASS rotation, quota, interrupted write, invalid path, atomic status and preservation'
 } finally {if($stream){$stream.Dispose()}}

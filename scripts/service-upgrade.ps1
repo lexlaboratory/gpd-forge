@@ -2,6 +2,12 @@
 # The service directory can be the working directory of a resident process. Swap just changed
 # files and the web root, retaining previous generations even after a successful upgrade.
 
+# New installations default to off. On upgrades, preserve a previous explicit machine opt-in.
+function Get-ForgeGpuProfiles([bool]$Existing, [string]$Previous, [bool]$Enable, [bool]$Disable) {
+    if ($Enable -and $Disable) { throw 'Conflicting GPU profile switches.' }
+    return $Enable -or ($Existing -and !$Disable -and $Previous -eq '1')
+}
+
 function Get-ForgeEnvironment([string[]]$Previous, [string[]]$Managed) {
     $keep = @($Previous | Where-Object {
         $_ -and $_ -notmatch '^GPDFORGE_(AUTO_PROFILES|ENABLE_(HARDWARE|FAN_CONTROL|FPS|GPU_TEMPERATURE|GPU_PROFILES))='

@@ -6,6 +6,15 @@ $errors = $null
 [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'install-gpd-forge.ps1'), [ref]$null, [ref]$errors)
 if ($errors) { throw ($errors | Out-String) }
 
+if (!(Get-ForgeGpuProfiles $true '1' $false $false)) { throw 'Lost GPU profile opt-in on upgrade' }
+if (Get-ForgeGpuProfiles $false '1' $false $false) { throw 'Inherited stale GPU permission on fresh install' }
+if (Get-ForgeGpuProfiles $true '1' $false $true) { throw 'Explicit GPU opt-out failed' }
+if (!(Get-ForgeGpuProfiles $false '' $true $false)) { throw 'Explicit GPU opt-in failed' }
+if (Get-ForgeGpuProfiles $true '' $false $false) { throw 'Absent GPU permission elevated' }
+$rejected = $false
+try { Get-ForgeGpuProfiles $true '1' $true $true } catch { $rejected = $true }
+if (!$rejected) { throw 'Conflicting GPU permissions accepted' }
+
 $root=Join-Path ([IO.Path]::GetTempPath()) ('forge-test-' + [Guid]::NewGuid().ToString('N'))
 $stage=Join-Path $root ('stage-' + [Guid]::NewGuid().ToString('N'))
 $live=Join-Path $root 'service'

@@ -24,6 +24,28 @@ public class ResilienceTests
         finally { dir.Delete(true); }
     }
 
+    [Fact]
+    public async Task A_blocked_fan_is_detected_even_while_control_and_telemetry_stay_fresh()
+    {
+        var clock = new ManualTimeProvider();
+        var sampler = new TelemetrySampler(new CountingTelemetryReader(), time: clock);
+        using var watcher = new ServiceWatchdog(sampler, clock: clock, monitorFan: true);
+        await sampler.SampleOnceAsync(default);
+        watcher.CompletedTick();
+        Assert.Equal("starting", watcher.Inspect().State);
+        watcher.CompletedFanTick();
+        Assert.Equal("ready", watcher.Inspect().State);
+        clock.Advance(TimeSpan.FromSeconds(6));
+        await sampler.SampleOnceAsync(default);
+        watcher.CompletedTick();
+        var stalled = watcher.Inspect();
+        Assert.False(stalled.Healthy);
+        Assert.Equal("fan-stalled", stalled.State);
+        Assert.Equal(6000L, stalled.FanAgeMs);
+        watcher.CompletedFanTick();
+        Assert.Equal("ready", watcher.Inspect().State);
+    }
+
     private sealed class FailedSensor : IHardwareSensors
     {
         public bool TryRead(out HwSample sample) => throw new IOException("sensor disconnected");

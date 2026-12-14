@@ -51,8 +51,8 @@ test.describe('game profile logic', () => {
     // F5: the freeze list acts now, so the summary says so.
     expect(describeOverrides(PROFILE)).toBe('22 W · 60 FPS · Aggressive · Anti-Lag · freezes discord')
     expect(describeOverrides({ ...PROFILE, stapmW: null, frameCapFps: 0, fanMode: null, gpu: { antiLag: false, chill: true }, freeze: null }))
-      .toBe('no FPS cap · Chill · Anti-Lag off')
-    expect(describeOverrides(null)).toBe('mode settings')
+      .toBe('sin límite de FPS · Chill · Anti-Lag off')
+    expect(describeOverrides(null)).toBe('ajustes del perfil')
   })
 
   test('the notice names the game, what was applied, and what was refused', () => {
@@ -63,14 +63,14 @@ test.describe('game profile logic', () => {
     }
     expect(noticeText(active)).toBe('Profile eldenring applied: 22 W · 60 FPS · Aggressive')
     expect(noticeText({ ...active, skipped: [{ field: 'frameCapFps', reason: 'below the auto-FPS target' }] }))
-      .toBe('Profile eldenring applied: 22 W · 60 FPS · Aggressive — frame cap not applied: below the auto-FPS target')
+      .toBe('Profile eldenring applied: 22 W · 60 FPS · Aggressive — frame cap sin aplicar: below the auto-FPS target')
     // The overlay lays the two halves out separately so a long name, not the values, is what gives way.
     expect(noticeParts(active)).toEqual({ lead: 'Profile eldenring applied:', detail: '22 W · 60 FPS · Aggressive' })
     // The key changes when the profile is re-applied (an edit mid-game), not on every poll.
     expect(profileKey(active)).toBe('r1@2026-09-25T10:00:00Z')
     // F5: what was actually frozen is named after the settings, before any refusal.
     expect(noticeParts({ ...active, frozen: ['ollama', 'onedrive'], skipped: [{ field: 'fanMode', reason: 'off' }] }).detail)
-      .toBe('22 W · 60 FPS · Aggressive · froze ollama, onedrive — fan not applied: off')
+      .toBe('22 W · 60 FPS · Aggressive · en pausa ollama, onedrive — fan sin aplicar: off')
     expect(profileKey({ ...active, active: false })).toBeNull()
   })
 
@@ -81,9 +81,9 @@ test.describe('game profile logic', () => {
       applied: { stapmW: null, frameCapFps: 60, fanMode: null, gpu: { antiLag: null, chill: null } },
       skipped: [], superseded: ['stapmW', 'fanMode'], freeze: [], sinceUtc: '2026-09-25T10:00:00Z',
     }
-    expect(noticeParts(active).detail).toBe('60 FPS · TDP, fan changed by you')
+    expect(noticeParts(active).detail).toBe('60 FPS · TDP, fan ajustado manualmente')
     const allTheirs = { ...active, applied: { ...active.applied!, frameCapFps: null }, superseded: ['stapmW', 'fanMode', 'frameCapFps'] }
-    expect(noticeParts(allTheirs).detail).toBe('TDP, fan, frame cap changed by you')
+    expect(noticeParts(allTheirs).detail).toBe('TDP, fan, frame cap ajustado manualmente')
     // A daemon without the field reads as nothing superseded.
     expect(noticeParts({ ...active, superseded: undefined }).detail).toBe('60 FPS')
   })

@@ -10,9 +10,9 @@ test.describe('System health & panic cool', () => {
   test('health card shows the mock daemon\'s warn issue with severity', async ({ page }) => {
     await openSection(page, 'system')
     await expect(page.getByTestId('health-card')).toBeVisible()
-    await expect(page.getByTestId('health-status')).toHaveText('warn')
+    await expect(page.getByTestId('health-status')).toHaveText('Aviso')
     await expect(page.getByTestId('health-issue-fan_not_spinning')).toBeVisible()
-    await expect(page.getByTestId('health-issue-fan_not_spinning')).toContainText('Fan not spinning while warm')
+    await expect(page.getByTestId('health-issue-fan_not_spinning')).toContainText('El ventilador está detenido con la CPU caliente')
   })
 
   test('panic cool applies the floor and toasts', async ({ page }) => {
@@ -26,7 +26,7 @@ test.describe('System health & panic cool', () => {
     await openSection(page, 'dashboard')
     await expect.poll(async () => {
       const text = (await page.getByTestId('stat-pkg').textContent()) ?? ''
-      return Number(text.replace(/\D+/g, ''))
+      return Number(text.match(/\d+/)?.[0] ?? Infinity)
     }, { timeout: 5_000 }).toBeLessThanOrEqual(11)
 
     // The mock daemon is one server shared by the whole suite (see playwright.config.ts) — restore

@@ -30,13 +30,18 @@ test.describe('Unmeasured sensors', () => {
 
     await new DashboardPage(page).goto()
 
-    for (const tile of ['stat-cpu', 'stat-pkg', 'stat-fan', 'stat-fps', 'stat-batt']) {
+    for (const tile of ['stat-cpu', 'stat-pkg', 'stat-fan']) {
       const el = page.getByTestId(tile)
       await expect(el).toContainText('--')
       // The assertion that actually matters. A tile reading "0 °C" passes any check written against
       // the unit alone — which is how "-- °C" survived for hours on 2026-08-28.
       await expect(el).not.toContainText(/(^|\s)0(\s|$)/)
     }
+    // The compact dashboard moved charge to the top bar and FPS to the Quick Panel.
+    await expect(page.getByTestId('power-source')).toHaveText(/^(Batería --%|Conectado)$/)
+    await page.goto('/overlay.html')
+    const fps = page.locator('.qam-stat-v').filter({ hasText: 'fps' })
+    await expect(fps).toHaveText('--fps')
   })
 
   // Audit round 2 (2026-09-24): a failed battery query arrives as `acConnected: false` with no
@@ -55,9 +60,9 @@ test.describe('Unmeasured sensors', () => {
     await new DashboardPage(page).goto()
 
     const pill = page.getByTestId('power-source')
-    await expect(pill).toHaveText('Power --')
+    await expect(pill).toHaveText('—')
     await expect(pill).toHaveAttribute('data-state', 'unknown')
-    await expect(pill).not.toContainText('Battery')
+    await expect(pill).not.toContainText('Batería')
   })
 
   test('the per-app rules say they are paused while the power source is unknown', async ({ page }) => {
@@ -66,14 +71,20 @@ test.describe('Unmeasured sensors', () => {
     await new DashboardPage(page).goto()
     await openSection(page, 'profiles')
 
-    await expect(page.getByTestId('rules-paused')).toContainText('paused')
+    await expect(page.getByTestId('power-source')).toHaveAttribute('title', /fuente de energía.*pausados/)
+    await expect(page.getByText('En pausa', { exact: true })).toBeVisible()
+    await expect(page.getByText('Las reglas guardadas se conservan.', { exact: false })).toBeVisible()
   })
 
   test('a known power source is still shown as AC or battery', async ({ page }) => {
     await new DashboardPage(page).goto()
 
-    await expect(page.getByTestId('power-source')).toHaveText(/^(AC|Battery \d+%)$/)
-    await expect(page.getByTestId('rules-paused')).toHaveCount(0)
+    await expect(page.getByTestId('power-source')).toHaveText(/^(Conectado(\d+%)?|Batería \d+%)$/)
+    await expect(page.getByTestId('power-source')).not.toHaveAttribute('data-state', 'unknown')
+    await expect(page.getByTestId('power-source')).not.toHaveAttribute('title', /pausados/)
+    // In manual mode the profile rules stay paused regardless of which supply is known.
+    await openSection(page, 'profiles')
+    await expect(page.getByText('En pausa', { exact: true })).toBeVisible()
   })
 
   test('real readings still render as numbers', async ({ page }) => {

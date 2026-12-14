@@ -21,26 +21,45 @@ public sealed class FanState
     public FanState() { }
     public FanState(FanPreference initial) => _current = initial;
 
-    // Acquire the game override lock before the state lock (as Apply/Restore do).
-    // Persist first so a failed write never leaves a rejected curve active.
-    public bool Save(FanRequest request, FanPreferenceStore store, FanOverride game, out bool changed)
+    // Keep a worker readback paired with the exact immutable preference used to issue it.
+    // Value equality would mistake A -> B -> A for the same request.
+    internal void RecordIfCurrent(FanPreference issued, FanControlState? control, FanControlSnapshot result)
+    {
+        lock (_gate)
+            if (ReferenceEquals(_current, issued)) control?.Record(result);
+    }
+
+    internal (FanPreference Preference, FanControlSnapshot Status) Read(FanControlState control)
+    {
+        lock (_gate) return (_current, control.Snapshot);
+    }
+
+    // Only preference writers take game.Sync. Never hold the fan loop's snapshot lock over
+    // disk I/O. The last accepted curve remains available throughout a slow or failed save.
+    internal bool Save(FanRequest request, Action<FanPreference> persist, FanOverride game, FanControlState control)
     {
         lock (game.Sync)
-        lock (_gate)
         {
-            changed = false;
-            var next = new FanPreference(request.Mode ?? _current.Mode,
-                Math.Clamp(request.ManualDuty ?? _current.ManualDuty, 0, 255),
-                request.Curve ?? _current.Curve);
+            var current = Snapshot;
+            var next = new FanPreference(request.Mode ?? current.Mode,
+                Math.Clamp(request.ManualDuty ?? current.ManualDuty, 0, 255),
+                request.Curve ?? current.Curve);
             if (!FanControlPolicy.IsValidMode(next.Mode) || next.Curve?.IsValid() == false ||
                 (next.Mode == "Custom" && next.Curve is null)) return false;
             var saved = request.Mode is null ? next with { Mode = game.PersistableMode(this) } : next;
-            store.Write(saved);
+            persist(saved);
             if (request.Mode is not null) game.Release();
-            changed = next.Mode != _current.Mode ||
-                (next.Mode == "Manual" && next.ManualDuty != _current.ManualDuty) ||
-                (next.Mode == "Custom" && next.Curve != _current.Curve);
-            _current = next;
+            lock (_gate)
+            {
+                bool changed = next.Mode != _current.Mode ||
+                    (next.Mode == "Manual" && next.ManualDuty != _current.ManualDuty) ||
+                    (next.Mode == "Custom" && next.Curve != _current.Curve);
+                if (changed)
+                    control.Record(new FanControlSnapshot(
+                        next.Mode == "Manual" ? Math.Clamp(next.ManualDuty, GpdFanController.MinManualDuty, 255) : null,
+                        control.Snapshot.ObservedDuty, null, null, null, next.Mode));
+                if (next != _current) _current = next;
+            }
             return true;
         }
     }

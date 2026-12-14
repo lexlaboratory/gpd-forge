@@ -1,9 +1,9 @@
 // GPD Forge — "automatic with notice": a game profile that takes effect is announced. GPL-3.0-or-later.
 //
-// F1 (2026-09-25). The mock reports as active the profile of the rule claiming its fixed foreground
-// (`steam`, a seeded rule), so giving that rule overrides is how these tests make a profile "apply".
+// The manual daemon no longer applies a rule when it is saved. A test-local active-profile
+// response models a separate activation, preserving compatibility with earlier services.
 // It is always cleared again: every other spec expects the seeded rule to carry none.
-import { test, expect, type APIRequestContext } from './fixtures'
+import { test, expect, type APIRequestContext, type Page } from './fixtures'
 
 const API = 'http://127.0.0.1:8799'
 const PROFILE = { stapmW: 22, frameCapFps: 60, fanMode: 'Aggressive' }
@@ -14,6 +14,19 @@ async function setSteamOverrides(request: APIRequestContext, overrides: Record<s
   const steam = rules.find((r: { match: string }) => r.match === 'steam')
   const res = await request.put(`${API}/app-rules/${steam.id}`, { data: { match: 'steam', mode: steam.mode, enabled: true, overrides } })
   expect(res.ok()).toBeTruthy()
+}
+
+async function activeSteam(page: Page, request: APIRequestContext) {
+  await page.route(`${API}/profiles/active`, async route => {
+    const { rules } = await (await request.get(`${API}/app-rules`)).json()
+    const steam = rules.find((r: { match: string }) => r.match === 'steam')
+    if (!steam?.overrides) return route.continue()
+    return route.fulfill({ json: {
+      active: true, game: 'steam', ruleId: steam.id, match: 'steam', mode: steam.mode,
+      applied: { ...steam.overrides, gpu: null }, skipped: [], superseded: [], freeze: [],
+      sinceUtc: '2026-09-25T10:00:00Z',
+    } })
+  })
 }
 
 test.describe('Profile notice', () => {
@@ -27,9 +40,10 @@ test.describe('Profile notice', () => {
   test.afterEach(async ({ request }) => { await setSteamOverrides(request, null) })
 
   test('the main window toasts a profile the moment it applies', async ({ page, request }) => {
+    await activeSteam(page, request)
     await page.addInitScript(() => localStorage.setItem('forge-setup-done', '1'))
     await page.goto('/')
-    await expect(page.getByTestId('conn')).toHaveText('Live')
+    await expect(page.getByTestId('conn')).toHaveText('En vivo')
     // Let the first poll land as the baseline, then make the profile apply.
     await page.waitForResponse((r) => r.url().endsWith('/profiles/active'))
     await setSteamOverrides(request, PROFILE)
@@ -38,6 +52,7 @@ test.describe('Profile notice', () => {
 
   test('a profile already in force when the window opens is not announced as new', async ({ page, request }) => {
     await setSteamOverrides(request, PROFILE)
+    await activeSteam(page, request)
     await page.addInitScript(() => localStorage.setItem('forge-setup-done', '1'))
     await page.goto('/')
     // Two polls: the baseline and one more. Neither may toast.
@@ -80,7 +95,7 @@ test.describe('Profile notice', () => {
     }))
     await page.goto('/overlay.html')
     const line = page.getByTestId('qam-profile')
-    await expect(line).toHaveText('Profile eldenring applied: 60 FPS — TDP not applied: held at 18 W by the thermal guardian until the device cools down.')
+    await expect(line).toHaveText('Profile eldenring applied: 60 FPS — TDP sin aplicar: held at 18 W by the thermal guardian until the device cools down.')
     await expect(line).toHaveAttribute('data-skipped', 'true')
     // Nothing clipped: no part of the text overflows the line, in either direction.
     expect(await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true)
@@ -88,6 +103,7 @@ test.describe('Profile notice', () => {
   })
 
   test('the overlay header carries the profile in force as one line', async ({ page, request }) => {
+    await activeSteam(page, request)
     await page.goto('/overlay.html')
     await expect(page.getByTestId('qam')).toBeVisible()
     await expect(page.getByTestId('qam-profile')).toHaveCount(0)

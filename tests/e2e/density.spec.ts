@@ -39,15 +39,15 @@ test.describe('Adaptive density', () => {
   })
 
   test('mouse density is denser than pad density', async ({ page }) => {
-    const navItem = page.getByTestId('nav-power')
+    const stepper = page.getByTestId('tdp-inc')
 
     await setDensity(page, 'pad')
     await page.waitForTimeout(150)
-    const padBox = await navItem.boundingBox()
+    const padBox = await stepper.boundingBox()
 
     await setDensity(page, 'mouse')
     await page.waitForTimeout(150)
-    const mouseBox = await navItem.boundingBox()
+    const mouseBox = await stepper.boundingBox()
 
     expect(padBox!.height).toBeGreaterThan(mouseBox!.height)
   })

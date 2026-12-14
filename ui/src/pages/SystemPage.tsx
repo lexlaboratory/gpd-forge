@@ -244,9 +244,12 @@ export function BackupRestoreCard() {
   const onApply = async () => {
     if (!pending) return
     setBusy(true)
-    const r = await importSettings(pending).catch(() => null)
+    const r = await importSettings(pending).catch((error: unknown) => {
+      toast.push({ kind: 'error', message: error instanceof Error ? error.message : 'No se pudo restaurar la copia' })
+      return null
+    })
     setBusy(false)
-    if (!r) { toast.push({ kind: 'error', message: 'No se pudo restaurar la copia' }); return }
+    if (!r) return
     toast.push({ kind: 'success', message: r.applied.length ? `Ajustes restaurados · ${r.applied.join(', ')}` : 'El archivo no contiene ajustes compatibles' })
     setPending(null)
     setFileName(null)

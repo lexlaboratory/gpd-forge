@@ -20,6 +20,7 @@
     ...\install-gpd-forge.ps1 -NoFanControl   # telemetry + TDP only; leave the fan to the EC
     ...\install-gpd-forge.ps1 -EnableGpuTemperature  # isolated, read-only GPU temperature (hardware required)
     ...\install-gpd-forge.ps1 -DisableGpuTemperature # remove that permission
+    ...\install-gpd-forge.ps1 -DisableGpuProfiles # opt out of an existing Radeon configuration
     ...\install-gpd-forge.ps1 -EnableGpuProfiles  # let GPD Forge set Radeon Anti-Lag/Chill/Boost
     ...\install-gpd-forge.ps1 -EnableHotkeys      # resident global hotkeys (overlay, TDP, mode)
     ...\install-gpd-forge.ps1 -EnableHotkeys -OverlayHotkey F24   # overlay on a WinControls-mapped L4/R4/Menu
@@ -49,6 +50,7 @@ param(
     # default and opt-in on purpose: these settings are visible in the user's own Adrenalin install and
     # changing them without being asked would be taking over something nobody handed us.
     [switch]$EnableGpuProfiles,
+    [switch]$DisableGpuProfiles,
     # Register the resident global hotkeys at logon: Ctrl+Alt+Home toggles the overlay, Ctrl+Alt+Up /
     # Down step TDP, Ctrl+Alt+M cycles mode. Opt-in because a global hotkey is a claim on chords the
     # whole machine shares — taking one without being asked is how a tool breaks somebody's game.
@@ -280,6 +282,7 @@ if ($Uninstall) {
 Write-Host "== 1/7  Publishing the core service ==" -ForegroundColor Cyan
 . "$PSScriptRoot\service-upgrade.ps1"
 if (($EnableHardware -and $NoHardware) -or ($EnableFanControl -and $NoFanControl) -or ($EnableFps -and $NoFps)) { throw 'Conflicting service switches.' }
+if ($EnableGpuProfiles -and $DisableGpuProfiles) { throw 'Conflicting GPU profile switches.' }
 if ($EnableGpuTemperature -and $DisableGpuTemperature) { throw 'Conflicting GPU temperature switches.' }
 $stage = Join-Path $InstallDir ('stage-' + [guid]::NewGuid().ToString('N'))
 New-Item -Type Directory -Path $stage -Force | Out-Null
@@ -382,6 +385,8 @@ Write-Host "== 4/7  Registering the Windows Service ==" -ForegroundColor Cyan
 $dotnet = (Get-Command dotnet).Source
 $serviceKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
 $existing = Get-CimInstance Win32_Service -Filter "Name='GPDForge'"
+$priorGpu = [Environment]::GetEnvironmentVariable('GPDFORGE_ENABLE_GPU_PROFILES', 'Machine')
+$EnableGpuProfiles = Get-ForgeGpuProfiles ([bool]$existing) $priorGpu $EnableGpuProfiles $DisableGpuProfiles
 $command = '"{0}" "{1}"' -f $dotnet,$dll
 if ($existing -and $existing.PathName.Trim() -ne $command) { throw 'Existing GPDForge service has a different executable path.' }
 $prior = if ($existing) { (Get-ItemProperty -LiteralPath $serviceKey -Name Environment -ErrorAction SilentlyContinue).Environment }
@@ -480,7 +485,7 @@ try {
 # validated on the metal.
 # The gate must be visible to the AGENT, which is a process in the user's session and cannot see the
 # service's registry Environment. Setting it machine-wide is what makes the same opt-in govern both,
-# and it is removed again when installing without the flag so an autostart entry can never outlive
+# and an explicit -DisableGpuProfiles clears it so an autostart entry can never outlive
 # its own permission.
 if ($EnableGpuProfiles) {
     [Environment]::SetEnvironmentVariable('GPDFORGE_ENABLE_GPU_PROFILES', '1', 'Machine')

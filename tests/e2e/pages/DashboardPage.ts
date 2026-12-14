@@ -38,10 +38,17 @@ export class DashboardPage {
     return this.page.getByTestId(`mode-${id}`)
   }
 
+  async expandDiagnostics() {
+    // AI and Standby expand this drawer when the first GET /mode resolves. Check and
+    // click in one browser task so an intervening response cannot close it again.
+    await this.page.locator('.dc-more > summary').evaluate(summary => {
+      if (!(summary.parentElement as HTMLDetailsElement).open) (summary as HTMLElement).click()
+    })
+    await expect(this.page.locator('.dc-more')).toHaveAttribute('open', '')
+  }
+
   async pickMode(id: string) {
-    if ((id === 'ai' || id === 'standby') && !(await this.mode(id).isVisible())) {
-      await this.page.getByText('Más perfiles y diagnóstico').click()
-    }
+    if (id === 'ai' || id === 'standby') await this.expandDiagnostics()
     await this.mode(id).click()
     await expect(this.mode(id)).toBeEnabled()
   }

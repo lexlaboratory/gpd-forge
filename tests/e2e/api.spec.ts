@@ -13,18 +13,18 @@ test.describe('Local API integration', () => {
   })
 
   test('shows a live connection to the daemon', async ({ page }) => {
-    await expect(page.getByTestId('conn')).toHaveText('Live')
+    await expect(page.getByTestId('conn')).toHaveText('En vivo')
   })
 
   test('mode selection round-trips through the daemon (persists across reload)', async ({ page }) => {
     await dash.pickMode('ai')
-    await expect(dash.mode('ai')).toHaveAttribute('aria-selected', 'true')
+    await expect(dash.mode('ai')).toHaveAttribute('aria-pressed', 'true')
 
     // Reload: the UI reads GET /mode on load, so the daemon must have persisted it.
     await page.reload()
     await expect(dash.device).toBeVisible()
-    await expect(dash.mode('ai')).toHaveAttribute('aria-selected', 'true')
-    await expect(dash.activeMode).toContainText('Agents / AI')
+    await expect(dash.mode('ai')).toHaveAttribute('aria-pressed', 'true')
+    await expect(dash.mode('ai')).toContainText('IA')
 
     // reset for the next test
     await dash.pickMode('windows')
@@ -32,12 +32,14 @@ test.describe('Local API integration', () => {
 
   test('TDP closed loop: high request is reported unverified', async ({ page }) => {
     await dash.tdpSlider.fill('34') // above the firmware cap → daemon reverts
-    await expect(page.getByTestId('tdp-badge')).toHaveText('unverified')
+    await expect(dash.tdpValue).toHaveText('34 W')
+    await expect(page.getByTestId('tdp-badge')).toHaveText('Sin verificar')
   })
 
   test('TDP closed loop: safe request is reported verified', async ({ page }) => {
     await dash.tdpSlider.fill('18')
-    await expect(page.getByTestId('tdp-badge')).toHaveText('verified')
+    await expect(dash.tdpValue).toHaveText('18 W')
+    await expect(page.getByTestId('tdp-badge')).toHaveText('Verificado')
   })
 
   test('fan API rejects an invalid mode without changing the current mode', async ({ request }) => {

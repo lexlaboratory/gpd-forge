@@ -7,7 +7,7 @@ test.describe('Alert center', () => {
     await page.goto('/')
     await openSection(page, 'alerts')
     await expect(page.getByTestId('page-alerts')).toBeVisible()
-    await expect(page.getByTestId('alerts-empty')).toContainText('No alerts')
+    await expect(page.getByTestId('alerts-empty')).toContainText('No hay alertas')
   })
 
   test('deep link from the tray opens the alert center', async ({ page }) => {

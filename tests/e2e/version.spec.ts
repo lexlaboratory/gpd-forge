@@ -20,14 +20,14 @@ test.describe('Version model', () => {
     // answered, and this repo has shipped tiles that showed `--` while claiming to be live.
     await expect(page.getByTestId('version-shell')).not.toContainText('--')
     await expect(page.getByTestId('version-daemon')).not.toContainText('--')
-    await expect(page.getByTestId('version-daemon')).not.toContainText('unreachable')
+    await expect(page.getByTestId('version-daemon')).not.toContainText('Sin conexión')
 
     // Agreement must be silent: a warning shown when nothing is wrong trains people to ignore it.
     await expect(page.getByTestId('version-mismatch')).toHaveCount(0)
 
     // The mock records no commit and no build time, and the UI must SAY that rather than blank it or
     // substitute something plausible.
-    await expect(page.getByTestId('version-build')).toContainText('not recorded')
+    await expect(page.getByTestId('version-build')).toContainText('revisión desconocida')
   })
 
   test('a shell and daemon from different builds are called out', async ({ page }) => {
@@ -52,7 +52,7 @@ test.describe('Version model', () => {
     const mismatch = page.getByTestId('version-mismatch')
     await expect(mismatch).toBeVisible()
     await expect(mismatch).toContainText('99.0.0')
-    await expect(mismatch).toContainText('different builds')
+    await expect(mismatch).toContainText('versiones distintas')
 
     // And when the daemon DOES record a commit and a build time, they are shown rather than ignored.
     await expect(page.getByTestId('version-build')).toContainText('abcdef123456')

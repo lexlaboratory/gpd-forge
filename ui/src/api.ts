@@ -37,6 +37,12 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init)
   if (!res.ok) {
     const body = await res.json().catch(() => null) as { error?: string | { code?: string; message?: string } } | null
+    if (path === '/settings/import' && body && 'failed' in body) {
+      const names: Record<string, string> = { modePresets: 'perfiles', powerSource: 'alimentación', fanMode: 'ventilador' }
+      const saved = 'applied' in body && Array.isArray(body.applied) ? body.applied.map(id => names[id] ?? id).join(', ') : ''
+      throw new Error(saved ? 'Restauración parcial. Se guardaron ' + saved + '. Revisa los ajustes antes de reintentar.'
+        : 'No se guardó ningún cambio. Comprueba los archivos de configuración.')
+    }
     if (typeof body?.error === 'object' && body.error?.code === 'tdp_protected') {
       throw new Error('El TDP está protegido. Revisa la temperatura y los controles de potencia activos.')
     }

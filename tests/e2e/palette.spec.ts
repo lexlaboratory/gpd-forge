@@ -33,7 +33,7 @@ test.describe('Command palette', () => {
     await modePost
 
     await expect(page.getByTestId('palette')).toHaveCount(0)
-    await expect(page.getByTestId('active-mode')).toContainText('Agents / AI')
+    await expect(page.getByTestId('active-mode')).toContainText('Manual: IA')
   })
 
   test('a numeric argument is parsed and sent', async ({ page }) => {

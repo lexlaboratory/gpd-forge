@@ -75,6 +75,7 @@ public sealed class StandbyService : IStandbyService
     private readonly bool _fanBackendReal;
     private readonly bool _tdpBackendReal;
 
+    private readonly ResumeTdpGuard? _resumeGuard;
     private StandbyRestoreOutcome? _lastRestore;
 
     public StandbyService(
@@ -89,8 +90,10 @@ public sealed class StandbyService : IStandbyService
         StandbyDrainTracker? tracker = null,
         SleepStudyCache? sleepStudy = null,
         HidReenumerator? hid = null,
-        IGpdFanController? gpdFan = null)
+        IGpdFanController? gpdFan = null,
+        ResumeTdpGuard? resumeGuard = null)
     {
+        _resumeGuard = resumeGuard;
         _sleepStudy = sleepStudy;
         _hid = hid;
         _tdp = tdp;
@@ -170,10 +173,11 @@ public sealed class StandbyService : IStandbyService
     /// </summary>
     public async Task<StandbyRestoreOutcome> RestoreAsync(TdpProfile? activeProfile, CancellationToken ct)
     {
+        long generation = _resumeGuard?.Generation ?? 0;
         var steps = new List<StandbyRestoreStep>
         {
             await RestoreFanAsync(ct),
-            await RestoreTdpAsync(activeProfile, ct),
+            await RestoreTdpAsync(activeProfile, generation, ct),
             await RestoreHidAsync(ct),
         };
 
@@ -256,7 +260,7 @@ public sealed class StandbyService : IStandbyService
         }
     }
 
-    private async Task<StandbyRestoreStep> RestoreTdpAsync(TdpProfile? profile, CancellationToken ct)
+    private async Task<StandbyRestoreStep> RestoreTdpAsync(TdpProfile? profile, long generation, CancellationToken ct)
     {
         if (profile is null)
             return new("tdp", false, "No TDP profile is defined for the active mode.");
@@ -264,7 +268,12 @@ public sealed class StandbyService : IStandbyService
             return new("tdp", false, "The TDP backend is the no-hardware stub; no power limit was written.");
         try
         {
-            var result = await _tdp.ApplyAsync(profile.Value, TdpOwner.ResumeRestore, ct);
+            TdpApplyResult? applied = _resumeGuard is null
+                ? await _tdp.ApplyAsync(profile.Value, TdpOwner.ResumeRestore, ct)
+                : await _resumeGuard.ApplyAsync(generation, profile.Value, ct);
+            if (applied is not TdpApplyResult result)
+                return new("tdp", false, "TDP protegido o sustituido por una orden más reciente.");
+
             return result.Verified
                 ? new StandbyRestoreStep("tdp", true, $"STAPM {profile.Value.StapmW} W re-applied and read back.")
                 : new StandbyRestoreStep("tdp", false, $"STAPM {profile.Value.StapmW} W was written but did not read back after {result.Attempts} attempts.");
