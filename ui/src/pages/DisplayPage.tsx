@@ -4,13 +4,14 @@
 // ChangeDisplaySettingsEx, night mode via the GDI gamma ramp. The HUD says so out loud — each frame
 // names the call it makes — because the surrounding app has a Hardware page full of controls that
 // only *look* live, and the difference has to be visible at a glance.
+import { SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useRef, useState } from 'react'
 import type { RefreshRateInfo, NightMode, GpuFeature, GpuImageRequest, GpuInfo } from '../types'
 import {
   getBrightness, setBrightness, getRefreshRate, setRefreshRate, getNightMode, setNightMode,
   getGpu, setGpuImage,
 } from '../api'
-import { Frame, Badge, Readout, Segmented, Slider, Toggle, Unavailable } from '../components'
+import { Badge, Readout, Segmented, Slider, Toggle, Unavailable } from '../components'
 import { useToast } from '../Toast'
 
 // --- Display (brightness, refresh rate, night mode: real; tablet mode, keyboard backlight: advisory) ---
@@ -25,7 +26,7 @@ export function DisplayPage() {
   }
   return (
     <>
-      <Frame title="Brightness" hint={<Badge tone="ok">WMI Â· live</Badge>}>
+      <SecondaryFrame icon="display" title="Brillo" hint={bri !== null && <Badge tone="ok">Aplicado al panel</Badge>}>
         <div className="grid2">
           <Readout
             label="Panel"
@@ -35,11 +36,11 @@ export function DisplayPage() {
             tone="info"
           />
         </div>
-        <Slider label="Screen brightness" testid="brightness" value={bri ?? 0} min={0} max={100} unit=" %" onChange={onBri} />
+        <Slider label="Brillo de pantalla" testid="brightness" value={bri ?? 0} min={0} max={100} unit=" %" onChange={onBri} />
         {bri === null
-          ? <Unavailable reason="This panel exposes no WmiMonitorBrightness interface to the daemon, so the level can be neither read nor set." />
-          : <p className="muted">Written straight to the monitor's brightness class — the same level the hardware keys change, not a software dimming overlay.</p>}
-      </Frame>
+          ? <Unavailable reason="El panel no ofrece control de brillo mediante WMI." />
+          : <p className="muted">Ajusta el mismo nivel de brillo que las teclas del equipo.</p>}
+      </SecondaryFrame>
       <RefreshRateCard />
       <NightModeCard />
       <RadeonImageCard />
@@ -60,19 +61,19 @@ export function RefreshRateCard() {
     const r = await setRefreshRate(hz).catch(() => null)
     if (!r) return
     setInfo(r)
-    toast.push(r.error ? { kind: 'warn', message: r.error } : { kind: 'success', message: `Refresh rate set to ${r.current} Hz` })
+    toast.push(r.error ? { kind: 'warn', message: r.error } : { kind: 'success', message: `Frecuencia de actualización ajustada a ${r.current} Hz` })
   }
 
   return (
-    <Frame title="Refresh rate" hint={<Badge tone="ok">ChangeDisplaySettingsEx</Badge>}>
+    <SecondaryFrame icon="display" title="Frecuencia de actualización">
       {info ? (
         <>
           <div className="grid2">
-            <Readout label="Active" value={String(info.current)} unit="Hz" />
-            <Readout label="Modes offered" value={String(info.supported.length)} />
+            <Readout label="Frecuencia activa" value={String(info.current)} unit="Hz" />
+            <Readout label="Modos disponibles" value={String(info.supported.length)} />
           </div>
           <Segmented
-            label="Refresh rate"
+            label="Frecuencia de actualización"
             testid="refresh-modes"
             value={String(info.current)}
             onChange={(id) => { void pick(Number(id)) }}
@@ -80,13 +81,13 @@ export function RefreshRateCard() {
           />
           {info.error && <Unavailable reason={info.error} />}
         </>
-      ) : <p className="muted">Enumerating the modes this panel reports…</p>}
-      <p className="muted">Rates come from EnumDisplaySettingsEx, so only modes the panel actually reports are offered. Applied for this session only — not written to the registry, so a bad pick never survives a reboot.</p>
-    </Frame>
+      ) : <p className="muted">Consultando los modos del panel…</p>}
+      <p className="muted">Los modos disponibles los informa el panel. El cambio se aplica durante esta sesión.</p>
+    </SecondaryFrame>
   )
 }
 
-// Night mode — REAL (GDI gamma ramp). Deliberately NOT Windows Night Light.
+// Modo nocturno — REAL (GDI gamma ramp). Deliberately NOT Windows Night Light.
 export function NightModeCard() {
   const [night, setNight] = useState<NightMode>({ on: false, warmth: 0 })
   useEffect(() => { getNightMode().then(setNight).catch(() => {}) }, [])
@@ -98,10 +99,10 @@ export function NightModeCard() {
   }
 
   return (
-    <Frame title="Night mode" hint={<Badge tone={night.on ? 'ok' : 'muted'}>{night.on ? 'gamma ramp active' : 'gamma ramp idle'}</Badge>}>
+    <SecondaryFrame icon="moon" title="Modo nocturno" hint={<Badge tone={night.on ? 'ok' : 'muted'}>{night.on ? 'Activo' : 'Desactivado'}</Badge>}>
       <div className="grid2">
         <Readout
-          label="Warmth"
+          label="Calidez"
           value={night.on ? String(night.warmth) : '—'}
           unit="%"
           fraction={night.on ? night.warmth / 100 : undefined}
@@ -109,11 +110,11 @@ export function NightModeCard() {
         />
       </div>
       <div className="row">
-        <Toggle on={night.on} onClick={toggle} label={night.on ? 'On' : 'Off'} testid="night-toggle" />
+        <Toggle on={night.on} onClick={toggle} label="Activar modo nocturno" testid="night-toggle" />
       </div>
-      <Slider label="Warmth" testid="night-warmth" value={night.warmth} min={0} max={100} unit="%" disabled={!night.on} onChange={onWarmth} />
-      <p className="muted">Warms the screen by reducing blue in the GDI gamma ramp — the change lands on the display the moment you move the slider. Independent of Windows Night Light, which GPD Forge deliberately leaves untouched.</p>
-    </Frame>
+      <Slider label="Calidez" testid="night-warmth" value={night.warmth} min={0} max={100} unit="%" disabled={!night.on} onChange={onWarmth} />
+      <p className="muted">Reduce el componente azul de la pantalla mediante la curva gamma.</p>
+    </SecondaryFrame>
   )
 }
 
@@ -137,7 +138,7 @@ export function RadeonImageCard() {
       const r = await setGpuImage(image)
       toast.push(r.pending ? { kind: 'success', message: done } : { kind: 'warn', message: r.reason })
     } catch (e) {
-      toast.push({ kind: 'error', message: e instanceof Error ? e.message : 'Not sent to the GPU agent' })
+      toast.push({ kind: 'error', message: e instanceof Error ? e.message : 'No se pudo enviar al agente de GPU' })
     }
     // The agent carries it out on its next tick (3 s) and reports after; read back what the driver holds.
     setTimeout(() => { void refresh() }, 3500)
@@ -152,24 +153,23 @@ export function RadeonImageCard() {
     return (
       <div className="sheet-field" data-testid={`display-${key}`}>
         <Toggle on={f.enabled} label={name} testid={`display-${key}-toggle`}
-          onClick={() => { void send({ [key]: !f.enabled }, `${name} ${f.enabled ? 'off' : 'on'} — handed to the GPU agent`) }} />
-        <Slider label={`${name} sharpness`} testid={`display-${key}-sharpness`} value={sharp} min={lo} max={hi} step={5} unit=" %"
+          onClick={() => { void send({ [key]: !f.enabled }, `Solicitud para ${f.enabled ? 'desactivar' : 'activar'} ${name} enviada a la GPU`) }} />
+        <Slider label={`Nitidez de ${name}`} testid={`display-${key}-sharpness`} value={sharp} min={lo} max={hi} step={5} unit=" %"
           disabled={!f.enabled}
           onChange={(v) => setDraft((d) => ({ ...d, [key]: v }))}
-          onCommit={(v) => { void send({ [sharpKey]: v }, `${name} sharpness ${v} % — handed to the GPU agent`) }} />
+          onCommit={(v) => { void send({ [sharpKey]: v }, `Nitidez de ${name} al ${v} % solicitada a la GPU`) }} />
       </div>
     )
   }
 
   return (
-    <Frame title="Radeon image" hint={<Badge tone="ok">ADLX · GPU agent</Badge>}>
-      {row(rsr, 'rsr', 'Super Resolution')}
-      {row(ris, 'ris', 'Image Sharpening')}
+    <SecondaryFrame icon="gpu" title="Imagen Radeon">
+      {row(rsr, 'rsr', 'Radeon Super Resolution')}
+      {row(ris, 'ris', 'Nitidez de imagen')}
       <p className="muted">
-        Super Resolution renders a fullscreen game below the panel's resolution and upscales it — the most frames
-        inside the 22 W limit — and turns Radeon Boost off. It acts only when the game runs fullscreen at a lower
-        resolution. Changes go to the driver within a few seconds; a game profile can set its own.
+        Radeon Super Resolution escala los juegos a pantalla completa que se ejecutan por debajo de la resolución del panel.
+        Al activarlo se desactiva Radeon Boost. Los perfiles de juego pueden definir sus propios ajustes.
       </p>
-    </Frame>
+    </SecondaryFrame>
   )
 }

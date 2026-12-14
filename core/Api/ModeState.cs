@@ -4,17 +4,9 @@
 // startup apply writes the active mode's TDP, so the active mode has to be the USER'S mode after a
 // restart, not an in-memory `windows` (see core/Profiles/ModeStore.cs).
 //
-// Saved in the setter rather than at each call site. Three things switch the mode — POST /mode, the
-// AC/battery switch in ForgeWorker and FocusProfileWorker — and "remember to save it" is the class of
-// instruction this codebase has watched fail; covering every writer by construction is the same
-// reasoning as the auditing decorators.
-//
-// Audit round 3 (2026-09-25): saving is still by construction, but WHO switched is now part of it. The
-// setter is the user's pick (POST /mode); the two automatic writers go through SwitchAutomatically. A
-// restart restores only the user's pick — an automatic mode was a reaction to the power source and the
-// app in front, and restoring it made the engine adopt it: `battery` saved unplugged held 8 W on a
-// machine that booted on AC. After an automatic switch the daemon starts in `windows`, as before
-// ModeStore, and auto-profiles re-derive the mode from what is true at the new start.
+// The manual daemon persists explicit picks and user-configured AC/battery transitions.
+// It ignores legacy foreground choices on startup. The optional foreground switch remains
+// available for callers outside the manual daemon and cannot override a manual pick.
 using GpdForge.Profiles;
 using Microsoft.Extensions.Logging;
 
@@ -24,6 +16,7 @@ namespace GpdForge.Api;
 public sealed class ModeState
 {
     private readonly ModeStore? _store;
+    private readonly bool _manualOnly;
     private readonly ILogger? _logger;
     private readonly Lock _gate = new();
     private string _active;
@@ -33,16 +26,17 @@ public sealed class ModeState
     /// <summary>In memory only, starting at <c>windows</c> — tests and tools.</summary>
     public ModeState() : this(null) { }
 
-    public ModeState(ModeStore? store, ILogger<ModeState>? logger = null)
+    public ModeState(ModeStore? store, ILogger<ModeState>? logger = null, bool manualOnly = false)
     {
         _store = store;
+        _manualOnly = manualOnly;
         _logger = logger;
         var saved = store?.ReadEntry();
-        // With Auto off nothing switches, so the saved mode is the one in force whoever chose it.
+        // A legacy file with Auto explicitly off also counts as the user's selection.
         Restored = saved is { ChosenByUser: true } or { Auto: false };
         _chosenByUser = Restored;
         _active = Restored ? saved!.Mode : ModeCatalogue.Windows;
-        _auto = saved?.Auto ?? true;
+        _auto = !manualOnly && (saved?.Auto ?? true);
     }
 
     /// <summary>True when the starting mode was read back from the store — a choice the user made
@@ -59,10 +53,8 @@ public sealed class ModeState
         set => Set(value, chosenByUser: true);
     }
 
-    /// <summary>Whether the daemon may switch the mode on its own (auto-profiles). Off after the user
-    /// picks a mode (POST /mode) until they turn it back on (POST /mode/auto), and kept across a
-    /// restart. It used to live only in the UI: "Manual: Windows" stayed on screen while auto-profiles
-    /// moved the handheld to gaming at 25 W (2026-10-10).</summary>
+    /// <summary>Whether foreground app matching may switch modes. Always off in the manual daemon.
+    /// Explicitly configured power transitions are independent of this flag.</summary>
     public bool Auto { get { lock (_gate) return _auto; } }
 
     /// <summary>True when the mode in force is the user's pick rather than an automatic switch.</summary>
@@ -72,6 +64,7 @@ public sealed class ModeState
     /// so a restart comes back to it rather than to the default with nothing left to switch it.</summary>
     public void SetAuto(bool enabled)
     {
+        if (_manualOnly && enabled) return;
         lock (_gate)
         {
             if (_auto == enabled && (enabled || _chosenByUser)) return;
@@ -81,7 +74,7 @@ public sealed class ModeState
         }
     }
 
-    /// <summary>A switch the daemon made on its own — auto-profiles, the AC/battery switch. Saved, so a
+    /// <summary>A switch made by foreground app matching. Saved, so a
     /// restart does not resurrect an older user pick over it, but not restored as a choice.</summary>
     /// <returns>False, changing nothing, while Auto is off. Refused here rather than only by the
     /// callers: the focus loop reads Auto and switches a few lines later, and a POST /mode landing in
@@ -132,9 +125,7 @@ public sealed class ModeState
         Save();
     }
 
-    /// <summary>Writes the state under the lock. Only a mode the catalogue knows is saved: POST /mode
-    /// accepts any name (ProfileApplier answers UnknownMode), and a typo must not become what the next
-    /// start applies.</summary>
+    /// <summary>Writes the state under the lock. Only a mode the catalogue knows is saved.</summary>
     private void Save()
     {
         if (_store is null || !ModeCatalogue.Exists(_active)) return;

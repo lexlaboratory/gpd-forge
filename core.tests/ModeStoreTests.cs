@@ -21,6 +21,62 @@ public sealed class ModeStoreTests : IDisposable
     }
 
     [Fact]
+    public void Manual_release_restores_the_users_choice_without_reenabling_app_rules()
+    {
+        var store = new ModeStore(_dir);
+        store.Write("battery", chosenByUser: true, auto: true);
+        var state = new ModeState(store, manualOnly: true);
+        Assert.False(state.Auto);
+        state.SetAuto(true);
+        Assert.False(state.SwitchAutomatically("gaming"));
+        Assert.Equal("battery", state.Active);
+    }
+
+    [Fact]
+    public void Power_source_selection_survives_restart_and_rejects_unknown_presets()
+    {
+        var state = new PowerSourceState(_dir);
+        state.Update(new(true, "gaming-battery", null));
+        state.Update(new(null, null, "gaming"));
+        var expected = new PowerSourceConfig(true, "gaming-battery", "gaming");
+        Assert.Throws<ArgumentException>(() => state.Update(new(false, "unknown", null)));
+        Assert.Equal(expected, state.Config);
+        Assert.Equal(expected, new PowerSourceState(_dir).Config);
+        File.WriteAllText(Path.Combine(_dir, "power-source.json"), "{");
+        Assert.False(new PowerSourceState(_dir).Config.Enabled);
+    }
+
+    [Fact]
+    public void An_incomplete_or_invalid_power_source_file_cannot_enable_switching()
+    {
+        Directory.CreateDirectory(_dir);
+        foreach (string body in new[]
+        {
+            """{"enabled":true}""",
+            """{"enabled":true,"onAcMode":"missing","onBatteryMode":"battery"}""",
+            """{"enabled":true,"onAcMode":"gaming","onBatteryMode":null}""",
+            "null",
+        })
+        {
+            File.WriteAllText(Path.Combine(_dir, "power-source.json"), body);
+            Assert.Equal(new PowerSourceConfig(), new PowerSourceState(_dir).Config);
+        }
+    }
+
+    [Fact]
+    public async Task Independent_updates_survive_concurrency_with_canonical_preset_names()
+    {
+        var state = new PowerSourceState(_dir);
+        await Task.WhenAll(
+            Task.Run(() => state.Update(new(true, null, null))),
+            Task.Run(() => state.Update(new(null, "GAMING-BATTERY", null))),
+            Task.Run(() => state.Update(new(null, null, "AI"))));
+        var expected = new PowerSourceConfig(true, "gaming-battery", "ai");
+        Assert.Equal(expected, state.Config);
+        Assert.Equal(expected, new PowerSourceState(_dir).Config);
+    }
+
+    [Fact]
     public void A_mode_picked_before_a_restart_is_the_active_mode_after_it()
     {
         var before = new ModeState(new ModeStore(_dir));

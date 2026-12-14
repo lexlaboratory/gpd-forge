@@ -8,7 +8,7 @@ import type { Standby, StandbyRestoreOutcome } from './types'
 import { getStandby, restoreStandby } from './api'
 import { Frame, Readout, Button, Badge, Unavailable } from './components'
 
-const NOT_MEASURED = 'not measured'
+const NOT_MEASURED = 'Sin datos'
 
 export function StandbyPanel() {
   const [info, setInfo] = useState<Standby | null>(null)
@@ -33,45 +33,44 @@ export function StandbyPanel() {
     <Frame
       as="panel"
       testid="standby-panel"
-      title="Standby Doctor"
-      hint={<Badge tone={drain === null ? 'muted' : 'ok'}>{drain === null ? NOT_MEASURED : 'measured'}</Badge>}
+      title="Diagnóstico de suspensión"
+      hint={<Badge tone={drain === null ? 'muted' : 'ok'}>{drain === null ? NOT_MEASURED : 'Medido'}</Badge>}
     >
       <p className="muted">
-        Modern Standby on the Win 4 loses TDP and fan state on resume and can drain overnight. The
-        drain figure below is only shown once the daemon has seen a real suspend on battery.
+        La suspensión puede cambiar el TDP y la ventilación. El consumo se calcula al reanudar después de usar la batería.
       </p>
 
-      {offline && <Unavailable testid="standby-offline" reason="The daemon did not answer GET /standby." />}
+      {offline && <Unavailable testid="standby-offline" reason="El servicio de suspensión no responde." />}
       {info && !info.diagnosticsAvailable && (
         <Unavailable
           testid="standby-diagnostics-unavailable"
-          reason={info.diagnosticsError ?? 'powercfg diagnostics are unavailable, so the wake reason and sleep blockers are unknown.'}
+          reason={info.diagnosticsError ?? 'Sin acceso al diagnóstico de energía de Windows.'}
         />
       )}
 
       <div className="standby-grid">
         <Readout
           testid="standby-drain"
-          label="Overnight drain"
+          label="Consumo en reposo"
           value={drain === null ? NOT_MEASURED : drain.toFixed(1)}
           unit={drain === null ? undefined : '%/h'}
           footer={
             <span className="muted">
               {drain === null
-                ? 'No suspend on battery observed yet.'
-                : `${info?.lastDrainAt?.slice(0, 16).replace('T', ' ')} — ${info?.lastDrainSleptHours} h asleep.`}
+                ? 'Sin suspensiones con batería.'
+                : `${info?.lastDrainAt?.slice(0, 16).replace('T', ' ')} — ${info?.lastDrainSleptHours} h en reposo.`}
             </span>
           }
         />
         <Readout
           testid="standby-wake"
-          label="Top wake reason"
-          value={info?.topWakeReason ?? (blockersKnown ? 'none recorded' : NOT_MEASURED)}
+          label="Motivo de reactivación"
+          value={info?.topWakeReason ?? (blockersKnown ? 'Sin registros' : NOT_MEASURED)}
         />
         <Readout
           testid="standby-blockers"
-          label="Sleep blockers"
-          value={!blockersKnown ? NOT_MEASURED : info!.blockers.length === 0 ? 'none' : String(info!.blockers.length)}
+          label="Bloqueos de suspensión"
+          value={!blockersKnown ? NOT_MEASURED : info!.blockers.length === 0 ? 'Ninguno' : String(info!.blockers.length)}
           footer={
             blockersKnown && info!.blockers.length > 0
               ? <ul className="muted">{info!.blockers.map((b) => <li key={b}>{b}</li>)}</ul>
@@ -81,15 +80,15 @@ export function StandbyPanel() {
       </div>
 
       <div className="standby-actions">
-        <Button variant="accent" testid="standby-restore" onClick={onRestore}>Run resume restore</Button>
+        <Button variant="accent" testid="standby-restore" onClick={onRestore}>Restaurar al reanudar</Button>
       </div>
 
       {shown && (
         // Reuses the job list's layout: every step gets its own line with the reason it did or did
         // not happen, instead of the old row of bare chips that implied success.
-        <ul className="job-list" data-testid="standby-restored" aria-label="Resume restore steps">
+        <ul className="job-list" data-testid="standby-restored" aria-label="Pasos de restauración">
           {steps.length === 0
-            ? <li className="muted">The daemon reported no restore steps.</li>
+            ? <li className="muted">El servicio no informó de ningún paso.</li>
             : steps.map((s) => (
                 <li key={s.name} className="job-row">
                   <Badge tone={s.restored ? 'ok' : 'warn'}>{s.name}</Badge>
@@ -101,7 +100,7 @@ export function StandbyPanel() {
       {shown && steps.length > 0 && !shown.anyRestored && (
         <Unavailable
           testid="standby-restore-nothing"
-          reason="Nothing was restored — each step above says why."
+          reason="No se restauró ningún ajuste. Consulta los pasos anteriores."
         />
       )}
 
@@ -111,9 +110,9 @@ export function StandbyPanel() {
 }
 
 const KIND_LABEL: Record<string, string> = {
-  'failed-resume': 'did not wake up',
+  'failed-resume': 'Fallo al reanudar',
   bugcheck: 'bugcheck',
-  'worst-drain': 'worst drain',
+  'worst-drain': 'Mayor consumo',
 }
 
 /**
@@ -136,21 +135,20 @@ function SleepStudySection({ info }: { info: Standby | null }) {
 
   return (
     <div className="standby-sleepstudy">
-      <h4>Sleep study</h4>
+      <h4>Análisis de suspensión</h4>
 
       {error !== null ? (
         <Unavailable testid="standby-sleepstudy-unavailable" reason={error} />
       ) : study === null ? (
         <p className="muted" data-testid="standby-sleepstudy-pending">
-          Not sampled yet — the daemon generates the report shortly after it starts, and then twice a
-          day.
+          El servicio genera el informe al arrancar y dos veces al día.
         </p>
       ) : findings.length === 0 ? (
         <p className="muted" data-testid="standby-sleepstudy-clean">
-          {study.sessions} session(s) examined, nothing to report.
+          {study.sessions} sesiones analizadas sin incidencias.
         </p>
       ) : (
-        <ul className="job-list" data-testid="standby-sleepstudy" aria-label="Sleep study findings">
+        <ul className="job-list" data-testid="standby-sleepstudy" aria-label="Resultados de suspensión">
           {findings.map((f) => (
             <li key={`${f.kind}-${f.at}`} className="job-row">
               <Badge tone={f.kind === 'worst-drain' ? 'muted' : 'warn'}>

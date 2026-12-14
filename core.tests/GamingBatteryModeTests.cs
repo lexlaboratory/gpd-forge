@@ -92,35 +92,18 @@ public class GamingBatteryModeTests(DaemonUnderTest daemon)
     }
 
     [Fact]
-    public async Task The_mode_refuses_its_own_cap_rather_than_creating_the_pathological_pairing()
+    public async Task Legacy_clients_and_exports_cannot_enable_the_fps_governor()
     {
-        Assert.True(daemon.Started, "The daemon did not start; see The_daemon_starts_at_all.");
-
-        // The user is running auto-FPS at 60. The mode wants a 45 FPS cap. Applying it would put the
-        // governor into the state where it raises power forever chasing frames the driver is holding
-        // back — reached not through POST /gpu/frame-cap, which refuses it, but sideways through a
-        // mode switch.
-        await PostAsync("/auto-fps", new { enable = true, targetFps = 60 });
-        try
+        foreach (var route in new[] { "/auto-fps", "/settings/import" })
         {
-            var result = await PostAsync("/mode", new { name = ModeCatalogue.GamingBattery });
-
-            // The MODE still applies — refusing the whole switch would be a worse answer than
-            // applying the part that is safe.
-            Assert.Equal(ModeCatalogue.GamingBattery, result.GetProperty("active").GetString());
-
-            var cap = result.GetProperty("frameCap").GetString();
-            Assert.NotNull(cap);
-            Assert.StartsWith("not applied", cap);
-
-            // And it names both numbers, so the user can tell which of the two settings to change.
-            Assert.Contains("45", cap);
-            Assert.Contains("60", cap);
+            foreach (object config in new object[] { new { enable = true, targetFps = 60 }, new { enabled = true, targetFps = 60 } })
+            {
+                var response = await daemon.Client.PostAsJsonAsync(route, route == "/auto-fps" ? config : new { autoFps = config });
+                Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+            }
         }
-        finally
-        {
-            await PostAsync("/auto-fps", new { enable = false, targetFps = 60 });
-        }
+        var state = await daemon.Client.GetFromJsonAsync<JsonElement>("/auto-fps");
+        Assert.False(state.GetProperty("enabled").GetBoolean());
     }
 
     [Fact]

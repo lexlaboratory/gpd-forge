@@ -24,11 +24,11 @@ export function bucketMax(times: number[], max = MAX_POINTS): number[] {
   return out
 }
 
-/** "Steady pacing", or how often it hitched. Null when there is nothing to judge. */
+/** "Ritmo estable", or how often it hitched. Null when there is nothing to judge. */
 export function pacingLabel(frames: FramesResponse | null): string | null {
   const m = frames?.available ? frames.metrics : null
   if (!m) return null
-  return m.stutters === 0 ? 'Steady pacing' : `Stutters: ${m.stuttersPerMin}/min`
+  return m.stutters === 0 ? 'Ritmo estable' : `Tirones: ${m.stuttersPerMin}/min`
 }
 
 export function FramePacingGraph({ frames }: { frames: FramesResponse | null }) {
@@ -49,7 +49,7 @@ export function FramePacingGraph({ frames }: { frames: FramesResponse | null }) 
   return (
     <div className="qam-pacing" data-testid="qam-pacing" data-stutters={hitching || undefined}>
       <svg className="qam-pacing-graph" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"
-        role="img" aria-label={`Frame times, last ${m.spanSeconds} s. ${label}.`} data-testid="qam-pacing-graph">
+        role="img" aria-label={`Tiempos de fotograma, últimos ${m.spanSeconds} s. ${label}.`} data-testid="qam-pacing-graph">
         {/* The stutter floor (25 ms): a frame above this line is slow enough to be felt. */}
         <line className="qam-pacing-floor" x1="0" x2={W} y1={y(25)} y2={y(25)} />
         <polyline className="qam-pacing-line" points={path} />

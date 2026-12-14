@@ -1,13 +1,14 @@
 // GPD Forge UI — Fan page. GPL-3.0-or-later.
+import { SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useRef, useState } from 'react'
 import type { Telemetry, FanInfo } from '../types'
 import { setFan, getFanInfo, setFanManualDuty } from '../api'
-import { reading, fractionOf } from './shared'
-import { Frame, Readout, Segmented, Slider, type Tone } from '../components'
+import { FAN_LABEL, reading, fractionOf } from './shared'
+import { Badge, Readout, Segmented, Slider, type Tone } from '../components'
 
 export const FAN_MODES = ['Auto', 'Quiet', 'Balanced', 'Aggressive', 'Manual']
 export const FAN_GATE_CLOSED_ADVISORY =
-  'Curve editor with hysteresis + EC re-init on boot/resume lands with the fan driver (EC access pending PawnIO-stable).'
+  'El servicio guarda el modo hasta que el controlador admita cambios en este equipo.'
 const MAX_CPU_C = 100
 const MIN_EFFECTIVE_DUTY = 40
 const MIN_DUTY_PCT = Math.ceil((MIN_EFFECTIVE_DUTY / 255) * 1000) / 10
@@ -48,7 +49,7 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
       } catch (e) {
         if (stopped) return
         if (revision !== writeRevision.current) { timer = setTimeout(refresh, 1000); return }
-        setError(`Fan status could not be refreshed: ${e instanceof Error ? e.message : 'unknown error'}`)
+        setError(`No se pudo actualizar el estado del ventilador. ${e instanceof Error ? e.message : 'Error desconocido'}`)
         timer = setTimeout(refresh, 2000)
       }
     }
@@ -75,10 +76,10 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
         setFanInfo(current)
         setError(current.status?.error ?? null)
       } catch (e) {
-        setError(`Fan mode was saved, but status could not be refreshed: ${e instanceof Error ? e.message : 'unknown error'}`)
+        setError(`Se guardó el modo del ventilador. No se pudo actualizar su estado. ${e instanceof Error ? e.message : 'Error desconocido'}`)
       }
     } catch (e) {
-      if (mounted.current) setError(`Fan mode was not changed: ${e instanceof Error ? e.message : 'unknown error'}`)
+      if (mounted.current) setError(`No se pudo cambiar el modo del ventilador. ${e instanceof Error ? e.message : 'Error desconocido'}`)
     } finally {
       if (mounted.current) startPending(false)
     }
@@ -98,7 +99,7 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
     } catch (e) {
       if (mounted.current) {
         setDraftPct(rawToPct(fan.manualDuty))
-        setError(`Fan duty was not changed: ${e instanceof Error ? e.message : 'unknown error'}`)
+        setError(`No se pudo cambiar la velocidad del ventilador. ${e instanceof Error ? e.message : 'Error desconocido'}`)
       }
     } finally {
       if (mounted.current) startPending(false)
@@ -112,44 +113,47 @@ export function FanPage({ tele }: { tele: Telemetry | null }) {
   )
   const requestedDuty = expectedStatus && !statusMatchesRequest
     ? expectedStatus.requestedDuty : status?.requestedDuty
-  const verificationLabel = expectedStatus && !statusMatchesRequest ? 'Awaiting readback'
-    : status?.verified == null ? expectedStatus ? 'Pending' : 'Unknown'
-      : status.verified ? 'Verified' : 'Not verified'
+  const verificationLabel = expectedStatus && !statusMatchesRequest ? 'Esperando confirmación'
+    : status?.verified == null ? expectedStatus ? 'Pendiente' : 'Sin lectura'
+      : status.verified ? 'Verificado' : 'Sin verificar'
   return (
-    <Frame title="Fan" hint={fan.controllable ? 'Fan controls are available; check readback status below.' : 'Fan preferences can be saved; hardware control is unavailable on this device.'}>
-      <div className="stats">
-        <Readout label="Fan" value={reading(tele?.fanRpm)} unit="rpm" />
+    <SecondaryFrame icon="fan" title="Ventilador" hint={fan.controllable ? 'El modo BIOS devuelve el control al equipo.' : 'Solo se pueden guardar preferencias.'}>
+      <div className="stats fan-readouts">
+        <Readout label="RPM" value={reading(tele?.fanRpm)} />
         <Readout label="CPU" value={reading(tele?.cpuTempC)} unit="°C"
           fraction={fractionOf(tele?.cpuTempC, MAX_CPU_C)} tone={tempTone(tele?.cpuTempC ?? null)} />
         <Readout label="GPU" value={reading(tele?.gpuTempC)} unit="°C"
           fraction={fractionOf(tele?.gpuTempC, MAX_CPU_C)} tone={tempTone(tele?.gpuTempC ?? null)} />
       </div>
       <Segmented
-        label="Fan mode"
+        label="Modo del ventilador"
         value={fan.mode}
         onChange={pick}
         disabled={pending}
-        options={FAN_MODES.map((f) => ({ id: f, label: f, testid: `fan-${f.toLowerCase()}` }))}
+        options={FAN_MODES.map((f) => ({ id: f, label: FAN_LABEL[f] ?? f, testid: `fan-${f.toLowerCase()}` }))}
       />
       {fan.controllable ? (
         fan.mode === 'Manual' ? (
-          <Slider label="Manual duty" testid="fan-manual-duty" value={draftPct} min={MIN_DUTY_PCT} max={100} step={0.1} unit="%"
+          <Slider label="Velocidad fija" testid="fan-manual-duty" value={draftPct} min={MIN_DUTY_PCT} max={100} step={0.1} unit="%"
             disabled={pending}
             onChange={setDraftPct} onCommit={commitDuty} />
         ) : (
-          <p className="muted">Switch to Manual to set a fixed duty; Quiet/Balanced/Aggressive drive a temperature curve automatically.</p>
+          <p className="muted">Elige Manual para fijar la velocidad. Los otros perfiles siguen la temperatura.</p>
         )
       ) : (
         <p className="muted">{FAN_GATE_CLOSED_ADVISORY}</p>
       )}
       {error && <p role="alert" className="muted" data-testid="fan-error">{error}</p>}
-      <div className="grid2" data-testid="fan-status">
-        <p className="muted" data-testid="fan-requested-duty">Requested: {pct(requestedDuty)}</p>
-        <p className="muted" data-testid="fan-readback-duty">Read back: {pct(status?.observedDuty)}</p>
-        <p className="muted" data-testid="fan-verification">{verificationLabel}</p>
-        <p className="muted">Reported mode: {status?.mode ?? 'Unknown'}</p>
-        <p className="muted">Last update: {status?.atUtc ? new Date(status.atUtc).toLocaleString() : 'Unknown'}</p>
-      </div>
-    </Frame>
+      <dl className="secondary-details" data-testid="fan-status">
+        <div><dt>Velocidad solicitada</dt><dd data-testid="fan-requested-duty">{pct(requestedDuty)}</dd></div>
+        <div><dt>Lectura del hardware</dt><dd data-testid="fan-readback-duty">{pct(status?.observedDuty)}</dd></div>
+        <div>
+          <dt>Verificación</dt>
+          <dd><Badge tone={statusMatchesRequest && status?.verified ? 'ok' : status?.verified === false ? 'warn' : 'muted'} testid="fan-verification">{verificationLabel}</Badge></dd>
+        </div>
+        <div><dt>Modo informado</dt><dd>{status?.mode ? FAN_LABEL[status.mode] ?? status.mode : 'Sin lectura'}</dd></div>
+        <div><dt>Última lectura</dt><dd>{status?.atUtc ? new Date(status.atUtc).toLocaleString('es-MX') : '—'}</dd></div>
+      </dl>
+    </SecondaryFrame>
   )
 }

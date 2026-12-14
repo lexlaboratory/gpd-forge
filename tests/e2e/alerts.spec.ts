@@ -1,10 +1,11 @@
+import { openSection } from './pages/navigation'
 import { test, expect } from './fixtures'
 
 test.describe('Alert center', () => {
   test('opens from navigation and shows an honest empty state', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('forge-setup-done', '1'))
     await page.goto('/')
-    await page.getByTestId('nav-alerts').click()
+    await openSection(page, 'alerts')
     await expect(page.getByTestId('page-alerts')).toBeVisible()
     await expect(page.getByTestId('alerts-empty')).toContainText('No alerts')
   })

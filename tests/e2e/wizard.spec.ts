@@ -12,7 +12,7 @@ test.describe('First-run setup wizard', () => {
     await expect(page.getByTestId('wizard')).toBeVisible()
 
     await page.getByTestId('wizard-next').click() // welcome -> incumbents
-    await expect(page.getByTestId('wizard-incumbents-status')).toContainText('Clear')
+    await expect(page.getByTestId('wizard-incumbents-status')).toContainText('No se detectan conflictos')
 
     await page.getByTestId('wizard-next').click() // incumbents -> mode
     await page.getByTestId('wizard-mode-gaming').click()

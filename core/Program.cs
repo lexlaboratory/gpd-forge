@@ -31,6 +31,7 @@ using GpdForge.Alerts;
 using GpdForge.Gpu;
 using GpdForge.Sessions;
 using Microsoft.Extensions.Logging;
+using System.Text.Json.Serialization;
 
 // HID config probes. READ ONLY — neither of these writes a byte to the controller.
 //
@@ -650,7 +651,8 @@ builder.Services.AddSingleton(sp => new HidReenumerator(
 builder.Services.AddHostedService<SleepStudyWorker>();
 // Persisted (core/Profiles/ModeStore.cs): ForgeWorker writes the active mode's TDP at start, so after a
 // restart the active mode must be the one the user picked, not an in-memory `windows`.
-builder.Services.AddSingleton(sp => new ModeState(new ModeStore(DataRoot.Current), sp.GetService<ILogger<ModeState>>()));
+builder.Services.AddSingleton(sp => new ModeState(new ModeStore(DataRoot.Current),
+    sp.GetService<ILogger<ModeState>>(), manualOnly: true));
 builder.Services.AddSingleton(sp => new ModePresetStore(DataRoot.Current, sp.GetService<ILogger<ModePresetStore>>()));
 builder.Services.AddSingleton<TelemetryHistory>();
 
@@ -820,7 +822,7 @@ builder.Services.AddSingleton(sp => new UpdateService(
 // filesystem access (same trust level as the WMI reads above), so it is NOT gated behind
 // GPDFORGE_ENABLE_HARDWARE.
 builder.Services.AddSingleton<IIniFileSource, FileIniSource>();
-builder.Services.AddSingleton<PowerSourceState>();
+builder.Services.AddSingleton(sp => new PowerSourceState(DataRoot.Current, sp.GetService<ILogger<PowerSourceState>>()));
 
 // Play sessions: one row per stretch during which an app actually presented frames. The recorder
 // takes IFrameRateProbe as a NULLABLE dependency on purpose — when the FPS gate above is closed the
@@ -853,11 +855,9 @@ builder.Services.AddHostedService<ForgeWorker>();
 builder.Services.AddHostedService(sp => ActivatorUtilities.CreateInstance<FanWorker>(sp,
     (Func<bool>)(() => FanWorker.IsSustainedMode(sp.GetRequiredService<ModeState>().Active))));
 
-// Auto-profiles: switch the active mode based on the foreground app. ON by default (the app is
-// "automatic"); disable with GPDFORGE_AUTO_PROFILES=0. Updates the mode label only; applying a
-// mode's TDP still requires the hardware gate. No hardware writes here.
-// Read once into a local so the /app-rules endpoints and the worker can never disagree about it.
-bool autoProfiles = Environment.GetEnvironmentVariable("GPDFORGE_AUTO_PROFILES") != "0";
+// Manual release. Keep existing app rules editable, but do not drive mode or game overrides
+// from the foreground, even on installs that retained GPDFORGE_AUTO_PROFILES=1.
+const bool autoProfiles = false;
 
 // The rule store is registered OUTSIDE that gate: the rules are user-owned data that must stay
 // readable and editable even when nothing is applying them. Turning auto-switching off pauses the
@@ -886,11 +886,6 @@ builder.Services.AddSingleton(sp => new GameFreezer(sp.GetRequiredService<Freeze
     sp.GetRequiredService<IProcessSuspender>(), lister: null, sp.GetRequiredService<FreezeRecordStore>(),
     sp.GetService<ILogger<GameFreezer>>()));
 builder.Services.AddSingleton<GameProfileApplier>();
-
-if (autoProfiles)
-{
-    builder.Services.AddHostedService<FocusProfileWorker>();
-}
 
 // Bind the local API to loopback only (see docs/api.md — remote access is opt-in).
 // Localhost only, port overridable. The port was hard-coded, which meant a second daemon could never
@@ -1144,49 +1139,35 @@ app.MapGet("/history/export.csv", (HttpContext ctx, TelemetryHistory history) =>
 
 app.MapGet("/mode", (ModeState m, IAppRuleStore rules) => Results.Json(ModeView.From(m, rules.LastMatch)));
 
-// Auto on/off (2026-10-11). It used to be a switch in the browser only: picking a mode stopped the UI
-// asking, while auto-profiles kept switching behind it. Turning it on hands the mode back to the app in
-// front; the focus loop switches within its usual ~4.5 s hysteresis.
+// Older clients may still turn Auto off. Reject enabling it even with a legacy settings file.
 app.MapPost("/mode/auto", (ModeAutoRequest r, ModeState m, IAppRuleStore rules) =>
 {
-    if (r.Enabled is not bool enabled)
-        return Results.BadRequest(new { error = new { code = "bad_auto", message = "enabled must be true or false" } });
-    m.SetAuto(enabled);
+    if (r.Enabled is not false)
+        return Results.BadRequest(new { error = new { code = "bad_auto", message = "Only manual selection and power source presets are available." } });
     return Results.Json(ModeView.From(m, rules.LastMatch));
 });
 
 app.MapPost("/mode", async (ModeRequest req, ModeState m, ProfileApplier applier,
                             GpuDesiredState gpuDesired, AutoFpsState autoFps, CancellationToken ct) =>
 {
-    string outcome = "unchanged";
+    if (ModeCatalogue.Find(req.Name) is not { } preset)
+        return Results.BadRequest(new { error = new { code = "bad_mode", message = "A known preset name is required." } });
+
+    m.Pick(preset.Id);
+    string outcome = (await applier.ApplyAsync(preset.Id, ct)).ToString();
     string? frameCap = null;
 
-    if (!string.IsNullOrWhiteSpace(req.Name))
+    // A mode may request a frame cap through the user-session agent. Never submit an older
+    // preset's cap if the selection changed while the TDP write was in flight.
+    if (m.Active == preset.Id && preset.RecommendedFrameCapFps is int cap)
     {
-        m.Pick(req.Name!);   // the user's, with Auto off: it holds until POST /mode/auto turns it back on
-        outcome = (await applier.ApplyAsync(m.Active, ct)).ToString();   // apply the mode's TDP (yields if a rival runs)
-
-        // A mode may ask the driver for a frame cap — `gaming-battery` does, and the cap is the
-        // larger part of what makes that mode work. Requested through GpuDesiredState like every
-        // other cap: the daemon records intent and the user-session agent reconciles it, because the
-        // daemon cannot touch ADLX (see docs/adr/0002).
-        if (ModeCatalogue.RecommendedFrameCap(m.Active) is int cap)
+        var conflict = FrameRateGovernance.Conflict(autoFps.Enabled, autoFps.TargetFps, cap);
+        if (conflict is null)
         {
-            // Checked, not assumed. If the user has auto-FPS running with a target above this cap,
-            // applying it would create the one pathological pairing the API exists to refuse —
-            // arriving by the back door of a mode switch rather than through the endpoint that
-            // guards it. The mode still applies; only the cap is skipped, and it says so.
-            var conflict = FrameRateGovernance.Conflict(autoFps.Enabled, autoFps.TargetFps, cap);
-            if (conflict is null)
-            {
-                gpuDesired.RequestFrameCap(cap, DateTimeOffset.UtcNow);
-                frameCap = $"requested {cap} FPS";
-            }
-            else
-            {
-                frameCap = $"not applied — {conflict}";
-            }
+            gpuDesired.RequestFrameCap(cap, DateTimeOffset.UtcNow);
+            frameCap = $"requested {cap} FPS";
         }
+        else frameCap = $"not applied — {conflict}";
     }
 
     return Results.Json(new { active = m.Active, tdp = outcome, frameCap });
@@ -1204,18 +1185,21 @@ app.MapPost("/mode", async (ModeRequest req, ModeState m, ProfileApplier applier
 // remembered 12 W was in force.
 app.MapGet("/tdp", (TdpState state, TdpIntent intent, ModeState m) =>
 {
-    var s = state.Last;
-    int? manualStapmW = intent.Manual(m.Active)?.StapmW;
+    var ownership = state.Ownership;
+    var active = m.Active;
+    int? manualStapmW = intent.Manual(active)?.StapmW;
     // What the user wants in force (manual ?? game profile ?? the mode's preset), as opposed to `stapmW`,
     // the last write by ANY owner — mid-throttle that is the guardian's ceiling. The overlay's "save as
     // profile" captures this, so a throttle cannot become a game's permanent watts (F1 audit round 1).
-    int? intentStapmW = intent.Resolve(m.Active)?.StapmW;
-    if (s is not TdpSnapshot last)
+    int? intentStapmW = intent.Resolve(active)?.StapmW;
+    if (ownership.Last is not TdpSnapshot last)
         // Null, not a zeroed row: "nothing has written TDP since this daemon started" is a real
         // answer and must not be dressed up as 0 W applied by nobody.
         return Results.Json(new
         {
             stapmW = (int?)null,
+            stale = ownership.Stale,
+            writing = ownership.Writing,
             owner = (string?)null,
             verified = (bool?)null,
             backend = (string?)null,
@@ -1233,6 +1217,8 @@ app.MapGet("/tdp", (TdpState state, TdpIntent intent, ModeState m) =>
     return Results.Json(new
     {
         stapmW = last.Requested.StapmW,
+        stale = ownership.Stale,
+        writing = ownership.Writing,
         owner = last.Owner,
         // Three-valued, like the audit log: true (read back and matched), false (the firmware
         // refused), null (no readback was possible).
@@ -1265,16 +1251,30 @@ app.MapGet("/tdp", (TdpState state, TdpIntent intent, ModeState m) =>
 // 409 `tdp_superseded` (audit round 2, 2026-09-24): a POST /mode that landed while this write waited
 // for the gate ended the override, and writing it anyway left the old mode's manual profile in force
 // under the new mode (core/Profiles/ManualTdpWrite.cs). Nothing was written.
-app.MapPost("/tdp", async (TdpRequest req, SerializedTdpController tdp, ModeState m, TdpIntent intent, CancellationToken ct) =>
+app.MapPost("/tdp", async (TdpRequest req, SerializedTdpController tdp, ModeState m, TdpIntent intent,
+    GuardianService guardian, IPowerControllerDetector detector, TunerState tuner, CancellationToken ct) =>
 {
     if (!TdpIntent.IsManualInRange(req.StapmW))
         return Results.BadRequest(new { error = new { code = "bad_tdp",
             message = $"stapmW must be {TdpIntent.ManualMinW}..{TdpIntent.ManualMaxW}" } });
 
-    if (await ManualTdpWrite.ApplyAsync(tdp, m, intent, req.StapmW, ct) is not TdpApplyResult r)
+    string? blockedBy = null;
+    bool CanWrite()
+    {
+        blockedBy = guardian.Throttling ? "Thermal protection is active."
+            : tuner.Running ? "A tuner sweep is running."
+            : detector.OthersRunning(out _) ? "Another power controller is running."
+            : null;
+        return blockedBy is null;
+    }
+    if (await ManualTdpWrite.ApplyAsync(tdp, m, intent, req.StapmW, ct, CanWrite) is not TdpApplyResult r)
+    {
+        if (blockedBy is not null)
+            return Results.Json(new { error = new { code = "tdp_protected", message = blockedBy } }, statusCode: 409);
         return Results.Json(new { error = new { code = "tdp_superseded",
-            message = $"The mode changed to '{m.Active}' while this write waited; that mode's TDP is in force and nothing was written." } },
+            message = "A newer selection superseded this request. Nothing was written." } },
             statusCode: 409);
+    }
     return Results.Json(new
     {
         requested = r.Requested.StapmW,
@@ -1827,21 +1827,9 @@ app.MapGet("/system/incumbents", (IPowerControllerDetector detector) =>
 });
 
 // Per-power-source auto mode-switch (AC vs battery). ForgeWorker applies it on the AC/battery edge.
-app.MapGet("/power-source", (PowerSourceState s) => Results.Json(new
-{
-    enabled = s.Config.Enabled, onBatteryMode = s.Config.OnBatteryMode, onAcMode = s.Config.OnAcMode,
-}));
+app.MapGet("/power-source", (PowerSourceState s) => Results.Json(s.Config));
 app.MapPost("/power-source", (PowerSourceRequest r, PowerSourceState s) =>
-{
-    var c = s.Config;
-    s.Config = c with
-    {
-        Enabled = r.Enabled ?? c.Enabled,
-        OnBatteryMode = string.IsNullOrWhiteSpace(r.OnBatteryMode) ? c.OnBatteryMode : r.OnBatteryMode,
-        OnAcMode = string.IsNullOrWhiteSpace(r.OnAcMode) ? c.OnAcMode : r.OnAcMode,
-    };
-    return Results.Json(new { enabled = s.Config.Enabled, onBatteryMode = s.Config.OnBatteryMode, onAcMode = s.Config.OnAcMode });
-});
+    UpdatePowerSource(s, r, out var saved) ?? Results.Json(saved));
 
 // Display brightness (WMI, no driver).
 // Fan mode preference (Auto/Quiet/Balanced/Aggressive/Manual) + manual duty. `controllable` reports
@@ -2114,16 +2102,10 @@ app.MapPost("/freezer/thaw", (FreezerRequest req, FreezerService f) =>
 
 // Auto-TDP to target FPS (steers TDP in gaming mode once FPS telemetry is available).
 app.MapGet("/auto-fps", (AutoFpsState s) => Results.Json(new { enabled = s.Enabled, targetFps = s.TargetFps }));
-app.MapPost("/auto-fps", (AutoFpsRequest req, AutoFpsState s, GpuDesiredState desired) =>
+app.MapPost("/auto-fps", (AutoFpsRequest req, AutoFpsState s) =>
 {
-    // The same rule from the other side. Enabling auto-FPS at 60 under a 30 FPS cap is the identical
-    // pathological pair as setting a 30 FPS cap under a 60 FPS target, and it must be refused with
-    // the same explanation rather than depending on which one the user happened to touch second.
-    var target = req.TargetFps > 0 ? req.TargetFps : s.TargetFps;
-    if (FrameRateGovernance.Conflict(req.Enable, target, desired.FrameCapFps) is string clash)
-        return Results.Json(new { enabled = s.Enabled, targetFps = s.TargetFps, reason = clash }, statusCode: 409);
-
-    s.Enabled = req.Enable;
+    if (req.Enable || req.Enabled == true)
+        return Results.BadRequest(new { error = "Auto-FPS is unavailable in manual mode." });
     if (req.TargetFps > 0) s.TargetFps = req.TargetFps;
     return Results.Json(new { enabled = s.Enabled, targetFps = s.TargetFps });
 });
@@ -2227,13 +2209,19 @@ app.MapGet("/settings/export", (GuardianService guardian, FanState fan, FanOverr
         },
         fanMode = gameFan.PersistableMode(fan),   // a backup holds the user's fan, not a game's
         brightness = display.GetBrightness(),
-        powerSource = new { enabled = powerSource.Config.Enabled, onBatteryMode = powerSource.Config.OnBatteryMode, onAcMode = powerSource.Config.OnAcMode },
+        powerSource = powerSource.Config,
         autoFps = new { enabled = autoFps.Enabled, targetFps = autoFps.TargetFps },
     }));
 
 app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guardian, FanState fan, FanPreferenceStore fanStore, FanOverride gameFan, ILogger<FanState> fanLog, DisplayService display, PowerSourceState powerSource, AutoFpsState autoFps, ModePresetStore presetStore) =>
 {
     var applied = new List<string>();
+    if (req.AutoFps?.Enable == true || req.AutoFps?.Enabled == true)
+        return Results.BadRequest(new { error = "Auto-FPS is unavailable in manual mode." });
+    if (req.PowerSource is { } source &&
+        (source.OnBatteryMode is not null && !ModeCatalogue.Exists(source.OnBatteryMode)
+        || source.OnAcMode is not null && !ModeCatalogue.Exists(source.OnAcMode)))
+        return Results.BadRequest(new { error = "Unknown battery or AC preset." });
 
     if (req.ModePresets is not null)
     {
@@ -2258,6 +2246,12 @@ app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guar
                 statusCode: StatusCodes.Status503ServiceUnavailable);
         }
     }
+    // Persist the power mapping before changing live protection, fan or display settings.
+    if (req.PowerSource is not null)
+    {
+        if (UpdatePowerSource(powerSource, req.PowerSource, out _) is { } error) return error;
+        applied.Add("powerSource");
+    }
     if (req.Guardian is not null)
     {
         var r = req.Guardian; var c = guardian.Config;
@@ -2281,20 +2275,8 @@ app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guar
         applied.Add("fanMode");
     }
     if (req.Brightness is int level) { display.SetBrightness(level); applied.Add("brightness"); }
-    if (req.PowerSource is not null)
-    {
-        var r = req.PowerSource; var c = powerSource.Config;
-        powerSource.Config = c with
-        {
-            Enabled = r.Enabled ?? c.Enabled,
-            OnBatteryMode = string.IsNullOrWhiteSpace(r.OnBatteryMode) ? c.OnBatteryMode : r.OnBatteryMode,
-            OnAcMode = string.IsNullOrWhiteSpace(r.OnAcMode) ? c.OnAcMode : r.OnAcMode,
-        };
-        applied.Add("powerSource");
-    }
     if (req.AutoFps is not null)
     {
-        autoFps.Enabled = req.AutoFps.Enable;
         if (req.AutoFps.TargetFps > 0) autoFps.TargetFps = req.AutoFps.TargetFps;
         applied.Add("autoFps");
     }
@@ -2306,6 +2288,17 @@ app.MapPost("/settings/import", (SettingsImportRequest req, GuardianService guar
 app.MapFallbackToFile("index.html");
 
 app.Run();
+
+static IResult? UpdatePowerSource(PowerSourceState state, PowerSourceRequest request, out PowerSourceConfig? saved)
+{
+    saved = null;
+    try { saved = state.Update(request); return null; }
+    catch (ArgumentException ex) { return Results.BadRequest(new { error = ex.Message }); }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+    {
+        return Results.Json(new { error = "Power source settings could not be saved." }, statusCode: 503);
+    }
+}
 
 // The single shape every /app-rules response uses. `modes` and `autoProfiles` ride along because the
 // editor cannot be honest without them: it has to offer exactly the modes a rule may select, and it
@@ -2388,7 +2381,11 @@ namespace GpdForge.Api
     public sealed record ModeRequest(string? Name);
     public sealed record ModeAutoRequest(bool? Enabled);
     public sealed record TdpRequest(int StapmW);
-    public sealed record ProfileEdit(int StapmW, int FastW, int SlowW, int TctlC);
+    // An incomplete edit would otherwise turn missing values into zero, silently clamping
+    // a saved profile to 5 W or 60 C. Both import and single-preset edits require all limits.
+    public sealed record ProfileEdit(
+        [property: JsonRequired] int StapmW, [property: JsonRequired] int FastW,
+        [property: JsonRequired] int SlowW, [property: JsonRequired] int TctlC);
 
     /// <summary>Body of POST/PUT /app-rules. Nullable so a malformed body reaches
     /// <c>AppRulePolicy.Validate</c> and comes back as a sentence the user can act on, rather than as
@@ -2416,7 +2413,7 @@ namespace GpdForge.Api
     public sealed class FanState { public string Mode { get; set; } = "Auto"; public int ManualDuty { get; set; } = 128; }
     public sealed record FanRequest(string? Mode, int? ManualDuty);
     public sealed record FreezerRequest(string? Name);
-    public sealed record AutoFpsRequest(double TargetFps, bool Enable);
+    public sealed record AutoFpsRequest(double TargetFps, bool Enable, bool? Enabled = null);
     public sealed class AutoFpsState { public bool Enabled { get; set; } public double TargetFps { get; set; } = 60; public int CurrentStapm { get; set; } = 25; }
     public sealed record GuardianRequest(bool? Enabled, bool? AutoThrottle, double? TempThrottleC, double? TempCriticalC, int? ThrottleFloorW, int? BatteryLowPct, int? BatteryCriticalPct);
 
@@ -2424,8 +2421,6 @@ namespace GpdForge.Api
     public sealed record TunerStartRequest(string? Goal, int? TargetFps, int? MinW, int? MaxW, int? TempCapC);
 
     // --- Migration + config: per-power-source auto mode-switch + settings backup/restore ---
-    /// <summary>Mutable holder for the per-power-source config, alongside FanState/AutoFpsState.</summary>
-    public sealed class PowerSourceState { public PowerSourceConfig Config { get; set; } = new(); }
     public sealed record PowerSourceRequest(bool? Enabled, string? OnBatteryMode, string? OnAcMode);
 
     /// <summary>Tolerant settings-restore payload: every section is optional, and each one that IS

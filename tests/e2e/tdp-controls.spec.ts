@@ -58,7 +58,7 @@ test.describe('TDP controls', () => {
 
     await page.getByTestId('tdp-inc').click()
 
-    await expect(page.getByTestId('toast-error')).toContainText('not applied')
+    await expect(page.getByTestId('toast-error')).toContainText(/No se (pudo aplicar|aplicó)/)
     await expect(page.getByTestId('tdp-value')).toHaveText('15 W')
   })
 
@@ -70,7 +70,7 @@ test.describe('TDP controls', () => {
 
     await page.getByTestId('qam-tdp-inc').click()
 
-    await expect(page.getByTestId('toast-error')).toContainText('not applied')
+    await expect(page.getByTestId('toast-error')).toContainText(/No se (pudo aplicar|aplicó)/)
     await expect(page.getByTestId('qam-tdp')).toContainText('15')
   })
 
@@ -96,18 +96,18 @@ test.describe('TDP controls', () => {
   // or GPD Tool — GET /tdp answers nulls, and the Dashboard kept a hardcoded 20 W on screen as if it
   // were in force while the overlay showed the mode preset. The mock always has a write, so this path
   // had never run.
-  test('with no TDP write yet the Dashboard opens on the active mode preset, like the overlay', async ({ page, request }) => {
+  test('with no TDP write yet the Dashboard labels the explicit daemon target as unverified', async ({ page, request }) => {
     await request.post(`${API}/mode`, { data: { name: 'windows' } })   // preset 15 W
     await page.route('**/tdp', (route) => route.request().method() === 'GET'
       ? route.fulfill({ json: { stapmW: null, owner: null, verified: null, backend: null, observedStapmW: null,
           observedPptW: null, attempts: null, atUtc: null, note: 'No TDP write has happened since the daemon started.',
-          manualStapmW: null } })
+          manualStapmW: null, intentStapmW: 15 } })
       : route.continue())
 
     await new DashboardPage(page).goto()
 
     await expect(page.getByTestId('tdp-value')).toHaveText('15 W')
-    await expect(page.getByTestId('tdp-value')).not.toHaveText('20 W')
+    await expect(page.getByTestId('tdp-badge')).toHaveText('Objetivo · sin verificar')
   })
 
   test('with nothing known the Dashboard shows the TDP as unknown, not as a number', async ({ page }) => {
@@ -132,7 +132,7 @@ test.describe('TDP controls', () => {
 
     await new DashboardPage(page).goto()
 
-    await expect(page.getByTestId('tdp-badge')).toHaveText('unknown')
+    await expect(page.getByTestId('tdp-badge')).toHaveText('Sin verificar')
   })
 
   // --- Audit round 3 (2026-09-24) -------------------------------------------------------------------
@@ -174,14 +174,14 @@ test.describe('TDP controls', () => {
     await page.route('**/profiles', down)
     await new DashboardPage(page).goto()
     await expect(page.getByTestId('tdp-value')).toHaveText('--')
-    await expect(page.getByTestId('tdp-unavailable')).toContainText('retrying')
+    await expect(page.getByTestId('tdp-badge')).toContainText('Reintentando')
 
     await page.unroute('**/tdp', down)
     await page.unroute('**/profiles', down)
 
     await expect(page.getByTestId('tdp-slider')).toBeEnabled({ timeout: 8000 })
     await expect(page.getByTestId('tdp-value')).toHaveText('15 W')
-    await expect(page.getByTestId('tdp-unavailable')).toHaveCount(0)
+    await expect(page.getByTestId('tdp-badge')).not.toContainText('Reintentando')
   })
 
   test('the overlay stepper is unknown, not 20 W, until the seed resolves, and then recovers', async ({ page }) => {
@@ -207,7 +207,7 @@ test.describe('TDP controls', () => {
     await new DashboardPage(page).goto()
     await expect(page.getByTestId('tdp-value')).toHaveText('15 W')
     await page.getByTestId('tdp-inc').click()
-    await expect(page.getByTestId('tdp-badge')).toHaveText('verified')
+    await expect(page.getByTestId('tdp-badge')).toHaveText('Verificado')
 
     // Later, the daemon reports the limit no longer verified (the 30 s reassert could not hold it).
     await page.route('**/telemetry', async (route) => {
@@ -215,7 +215,7 @@ test.describe('TDP controls', () => {
       return route.fulfill({ response: res, json: { ...(await res.json()), tdpVerified: false, sampledAtMs: Date.now(), sampleAgeMs: 0 } })
     })
 
-    await expect(page.getByTestId('tdp-badge')).toHaveText('unverified')
+    await expect(page.getByTestId('tdp-badge')).toHaveText('Sin verificar')
   })
 
   test('the overlay verified mark follows telemetry too', async ({ page, request }) => {
@@ -245,7 +245,7 @@ test.describe('TDP controls', () => {
 
     await page.getByTestId('qam-mode-gaming').click()
 
-    await expect(page.getByTestId('toast-error')).toContainText('Mode was not changed')
+    await expect(page.getByTestId('toast-error')).toContainText('No se cambió el perfil')
     await expect(page.getByTestId('qam-mode-gaming')).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByTestId('qam-mode-windows')).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByTestId('qam-tdp')).toContainText('15')

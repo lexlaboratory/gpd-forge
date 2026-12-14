@@ -61,8 +61,8 @@ const EXIT_ANIMATION_MS = 150
 
 const KIND_META: Record<ToastKind, { icon: IconName; label: string }> = {
   info: { icon: 'info', label: 'Info' },
-  success: { icon: 'check', label: 'Success' },
-  warn: { icon: 'warn', label: 'Warning' },
+  success: { icon: 'check', label: 'Listo' },
+  warn: { icon: 'warn', label: 'Aviso' },
   error: { icon: 'close', label: 'Error' },
 }
 
@@ -161,7 +161,7 @@ function ToastViewport({ toasts, onClose }: { toasts: ToastRecord[]; onClose: (i
             <button
               type="button"
               className="gpd-toast-close"
-              aria-label="Dismiss notification"
+              aria-label="Descartar aviso"
               onClick={() => onClose(t.id)}
             >
               <Icon name="close" size={16} />

@@ -42,8 +42,8 @@ export const hasOverrides = (o: RuleOverrides | null | undefined): o is RuleOver
 
 /** Said wherever a profile is saved or promised while GPDFORGE_AUTO_PROFILES=0: no focus worker runs
  *  then, so nothing applies a profile (F1 audit round 4). The rules are still the user's to edit. */
-export const AUTO_PROFILES_OFF = 'automatic profile switching is off (GPDFORGE_AUTO_PROFILES=0), so nothing applies them'
-export const AUTO_PROFILES_OFF_SAVED = 'automatic profile switching is off, so it will not apply'
+export const AUTO_PROFILES_OFF = 'el cambio por aplicación está en pausa'
+export const AUTO_PROFILES_OFF_SAVED = 'el perfil queda guardado sin activación automática'
 
 export type ProfileKind = 'profile' | 'rule' | 'none'
 
@@ -62,12 +62,12 @@ function imagePart(label: string, on: boolean | null | undefined, sharpness: num
   return null
 }
 
-/** "22 W · 60 FPS · Aggressive · Anti-Lag". Only fields that are set; "mode settings" when none is. */
+/** "22 W · 60 FPS · Aggressive · Anti-Lag". Only fields that are set; "ajustes del perfil" when none is. */
 export function describeOverrides(o: Summarised | null | undefined): string {
-  if (!o) return 'mode settings'
+  if (!o) return 'ajustes del perfil'
   const parts: string[] = []
   if (o.stapmW != null) parts.push(`${o.stapmW} W`)
-  if (o.frameCapFps != null) parts.push(o.frameCapFps === 0 ? 'no FPS cap' : `${o.frameCapFps} FPS`)
+  if (o.frameCapFps != null) parts.push(o.frameCapFps === 0 ? 'sin límite de FPS' : `${o.frameCapFps} FPS`)
   if (o.fanMode != null) parts.push(o.fanMode)
   // Chill first when both are stated: a game's Chill is what turns Anti-Lag off (the driver refuses
   // the pair), so "Chill · Anti-Lag off" reads as cause and effect.
@@ -80,7 +80,7 @@ export function describeOverrides(o: Summarised | null | undefined): string {
   // A rule's list (F5), for the saved/Games-card summary. The live notice has no `freeze` on `applied`;
   // it names what was actually frozen instead (noticeParts).
   if ((o.freeze?.length ?? 0) > 0) parts.push(`freezes ${o.freeze!.join(', ')}`)
-  return parts.length > 0 ? parts.join(' · ') : 'mode settings'
+  return parts.length > 0 ? parts.join(' · ') : 'ajustes del perfil'
 }
 
 const FIELD_LABEL: Record<string, string> = {
@@ -106,14 +106,14 @@ export function noticeParts(p: ActiveGameProfile): { lead: string; detail: strin
   // so the overlay's live line cannot contradict the controls right below it.
   const changed = (p.superseded ?? []).map((f) => FIELD_LABEL[f] ?? f)
   const described = describeOverrides(p.applied)
-  const applied = changed.length > 0 && described === 'mode settings'
-    ? `${changed.join(', ')} changed by you`
-    : changed.length > 0 ? `${described} · ${changed.join(', ')} changed by you` : described
+  const applied = changed.length > 0 && described === 'ajustes del perfil'
+    ? `${changed.join(', ')} ajustado manualmente`
+    : changed.length > 0 ? `${described} · ${changed.join(', ')} ajustado manualmente` : described
   // F5: what was suspended for the game, so a sync client that stopped is never a mystery. After the
   // settings: it is what the profile did around the game, not to it.
-  const frozen = (p.frozen ?? []).length > 0 ? `${applied} · froze ${(p.frozen ?? []).join(', ')}` : applied
+  const frozen = (p.frozen ?? []).length > 0 ? `${applied} · en pausa ${(p.frozen ?? []).join(', ')}` : applied
   if (p.skipped.length === 0) return { lead, detail: frozen }
-  const refused = p.skipped.map((s) => `${FIELD_LABEL[s.field] ?? s.field} not applied: ${s.reason}`).join('; ')
+  const refused = p.skipped.map((s) => `${FIELD_LABEL[s.field] ?? s.field} sin aplicar: ${s.reason}`).join('; ')
   return { lead, detail: `${frozen} — ${refused}` }
 }
 

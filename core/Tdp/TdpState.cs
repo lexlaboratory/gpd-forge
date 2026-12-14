@@ -27,6 +27,7 @@ namespace GpdForge.Tdp;
 public static class TdpOwner
 {
     public const string Mode = "mode";                       // POST /mode, and the auto-profile worker
+    public const string PowerSource = "power-source";        // user-defined AC / battery transition
     public const string Manual = "manual";                   // POST /tdp
     public const string Panic = "panic";                     // POST /panic
     public const string ThermalGuardian = "thermal-guardian"; // guardian throttle

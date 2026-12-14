@@ -1,10 +1,11 @@
 // GPD Forge UI — Monitor page (charts, history) plus freezer/health/panic cards. GPL-3.0-or-later.
+import { DiagnosticDetails, SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useState } from 'react'
 import type { Telemetry, HealthReport } from '../types'
 import {
   getFrozen, freeze, thaw, getHistory, historyExportUrl, getHealthCheck, panicCool,
 } from '../api'
-import { Frame, Badge, Button, Chip, Icon, Readout } from '../components'
+import { Badge, Button, Chip, Icon, Readout } from '../components'
 import { Sparkline, useHistory } from '../Chart'
 import { useToast } from '../Toast'
 
@@ -22,24 +23,24 @@ export function MonitorPage({ tele }: { tele: Telemetry | null }) {
 
   return (
     <>
-      <Frame title="Live telemetry" hint={<Badge tone={tele ? 'ok' : 'muted'}>{tele ? 'streaming · 1 Hz' : 'no signal'}</Badge>}>
+      <SecondaryFrame icon="chart" title="Telemetría en directo" hint={<Badge tone={tele ? 'ok' : 'muted'}>{tele ? 'En directo · 1 Hz' : 'Sin señal'}</Badge>}>
         <div className="charts" data-testid="charts">
           <Sparkline data={cpu} label="CPU" unit="°C" color="var(--accent)" width={360} height={92} surface="var(--bg-elev)" testid="chart-cpu" />
-          <Sparkline data={watt} label="Power" unit="W" color="var(--accent-2)" width={360} height={92} surface="var(--bg-elev)" testid="chart-watt" />
+          <Sparkline data={watt} label="Potencia" unit="W" color="var(--accent-2)" width={360} height={92} surface="var(--bg-elev)" testid="chart-watt" />
           <Sparkline data={fps} label="FPS" color="var(--good)" width={360} height={92} surface="var(--bg-elev)" testid="chart-fps" />
         </div>
         {/* No fill bars under these: package watts and FPS have no ceiling this build can honestly
             claim, and a meter drawn against a guessed maximum would be a fabricated reading. */}
-        <p className="muted">The last 60 samples of each series, straight from the telemetry poll — CPU package temperature, package power draw, and frame rate from PresentMon. Hover or focus a trace to read any individual sample.</p>
-      </Frame>
-      <Frame title="History" hint={<Badge tone="ok">recorded by the daemon</Badge>}>
+        <p className="muted">Últimas 60 muestras por gráfica. Enfoca una serie o pasa el puntero sobre ella para consultar una muestra.</p>
+      </SecondaryFrame>
+      <SecondaryFrame icon="sessions" title="Historial de telemetría">
         <p className="muted" data-testid="history-count">
-          {sampleCount === null ? 'Loading…' : `${sampleCount} sample${sampleCount === 1 ? '' : 's'} in the last 5 minutes`}
+          {sampleCount === null ? 'Cargando…' : `${sampleCount} muestra${sampleCount === 1 ? '' : 's'} en los últimos 5 minutos`}
         </p>
         <div className="row-end">
-          <Button variant="accent" testid="history-export" href={historyExportUrl()} download="gpd-forge-telemetry.csv">Export CSV</Button>
+          <Button variant="accent" testid="history-export" href={historyExportUrl()} download="gpd-forge-telemetry.csv">Exportar CSV</Button>
         </div>
-      </Frame>
+      </SecondaryFrame>
       {/* The on-screen-display placeholder moved to the Hardware page, with the rest of what this
           build cannot do. A card that only describes an unbuilt feature does not belong among the
           working monitors. */}
@@ -58,37 +59,45 @@ export function FreezerCard() {
     const r = await freeze(name.trim()).catch(() => null)
     if (r) {
       setFrozen(r.frozen)
-      toast.push({ kind: r.suspended > 0 ? 'success' : 'warn', message: r.suspended > 0 ? `Froze ${r.suspended} process(es): ${name}` : `No process "${name}" (or protected)` })
+      toast.push({ kind: r.suspended > 0 ? 'success' : 'warn', message: r.suspended > 0 ? `Se suspendieron ${r.suspended} procesos de ${name}` : `El proceso «${name}» no está disponible o está protegido` })
     }
   }
-  const doThaw = async (n: string) => { const r = await thaw(n).catch(() => null); if (r) { setFrozen(r.frozen); toast.push({ kind: 'info', message: `Thawed ${n}` }) } }
+  const doThaw = async (n: string) => { const r = await thaw(n).catch(() => null); if (r) { setFrozen(r.frozen); toast.push({ kind: 'info', message: `Se reanudó ${n}` }) } }
   return (
-    <Frame title="Freezer" hint={<Badge tone={frozen.length > 0 ? 'warn' : 'muted'}>{frozen.length} suspended</Badge>}>
+    <SecondaryFrame icon="moon" title="Suspender procesos" hint={<Badge tone={frozen.length > 0 ? 'warn' : 'muted'}>{frozen.length} en pausa</Badge>}>
       <div className="job-form">
-        <input className="job-input" data-testid="freezer-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="process name (e.g. chrome)" aria-label="process to freeze" />
-        <Button testid="freezer-freeze" onClick={() => { void doFreeze() }}>Freeze</Button>
+        <input className="job-input" data-testid="freezer-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nombre del proceso" aria-label="Proceso para suspender" />
+        <Button testid="freezer-freeze" onClick={() => { void doFreeze() }}>Suspender</Button>
       </div>
       <ul className="job-list" data-testid="frozen-list">
-        {frozen.length === 0 && <li className="job-empty">Nothing frozen.</li>}
+        {frozen.length === 0 && <li className="job-empty">No hay procesos en pausa.</li>}
         {frozen.map((n) => (
           <li key={n} className="job-row">
             {/* .job-row is a 3-column grid; the state badge fills the leading column so the
                 Thaw action still lands hard right instead of beside the name. */}
-            <Badge tone="warn">frozen</Badge>
+            <Badge tone="warn">En pausa</Badge>
             <span className="job-cmd-text">{n}</span>
-            <Chip onClick={() => { void doThaw(n) }}>Thaw</Chip>
+            <Chip onClick={() => { void doThaw(n) }}>Reanudar</Chip>
           </li>
         ))}
       </ul>
-      <p className="muted">Suspends every thread of the named process to free CPU and RAM. Critical system processes are protected and never suspended. Affecting other apps needs the elevated service.</p>
-    </Frame>
+      <p className="muted">Suspende los hilos del proceso indicado. El servicio requiere permisos elevados y protege los procesos críticos.</p>
+    </SecondaryFrame>
   )
 }
 
 // System health check / anomaly detection — pure rules on the daemon (core/Health/HealthCheck.cs)
 // evaluated against a real telemetry snapshot. Polls slowly; this is diagnostic, not live telemetry.
-export const HEALTH_LEVEL_LABEL: Record<string, string> = { warn: 'Warning', critical: 'Critical' }
+export const HEALTH_LEVEL_LABEL: Record<string, string> = { ok: 'Correcto', warn: 'Aviso', critical: 'Crítico' }
 const HEALTH_TONE = { ok: 'ok', warn: 'warn', critical: 'danger' } as const
+const HEALTH_ISSUE_LABEL: Record<string, string> = {
+  telemetry_stale: 'La telemetría no se ha actualizado',
+  telemetry_unavailable: 'Sin telemetría disponible',
+  fan_not_spinning: 'El ventilador está detenido con la CPU caliente',
+  thermal_critical: 'Temperatura crítica',
+  tdp_not_holding: 'El TDP aplicado no coincide con la solicitud',
+  high_discharge: 'Descarga elevada de batería',
+}
 
 export function HealthCard() {
   const [report, setReport] = useState<HealthReport | null>(null)
@@ -98,25 +107,28 @@ export function HealthCard() {
   }, [])
 
   return (
-    <Frame title="System health" testid="health-card"
-      hint={report && <Badge tone={HEALTH_TONE[report.status]} testid="health-status">{report.status}</Badge>}>
+    <SecondaryFrame icon="hardware" title="Estado del sistema" testid="health-card"
+      hint={report && <Badge tone={HEALTH_TONE[report.status]} testid="health-status">{HEALTH_LEVEL_LABEL[report.status] ?? report.status}</Badge>}>
       {!report ? (
-        <p className="muted">Evaluating the daemon's rule set…</p>
+        <p className="muted">Analizando la telemetría…</p>
       ) : report.issues.length === 0 ? (
-        <p className="health-ok-msg" data-testid="health-ok"><Icon name="check" size={16} /> All good — no anomalies detected.</p>
+        <p className="health-ok-msg" data-testid="health-ok"><Icon name="check" size={16} /> Sin anomalías detectadas.</p>
       ) : (
         <ul className="rules" data-testid="health-issues">
           {report.issues.map((i) => (
             <li key={i.code} className={`rule cap-row health-issue-${i.level}`} data-testid={`health-issue-${i.code}`}>
-              <span className="rule-app">{i.message}</span>
+              <span className="rule-app">{HEALTH_ISSUE_LABEL[i.code] ?? 'Anomalía detectada'}</span>
               <Badge tone={i.level === 'critical' ? 'danger' : 'warn'}>{HEALTH_LEVEL_LABEL[i.level] ?? i.level}</Badge>
-              <span className="cap-reason">Rule {i.code}</span>
+              <div className="cap-reason">
+                <span>Regla {i.code}</span>
+                <DiagnosticDetails message={i.message} />
+              </div>
             </li>
           ))}
         </ul>
       )}
-      <p className="muted">Checked every 5s from live telemetry — fan state, thermal ceiling, TDP verification, and battery discharge.</p>
-    </Frame>
+      <p className="muted">Comprueba el ventilador, los límites térmicos, el TDP y la descarga de batería cada 5 segundos.</p>
+    </SecondaryFrame>
   )
 }
 
@@ -130,27 +142,27 @@ export function PanicCoolButton() {
     setBusy(true)
     const r = await panicCool().catch(() => null)
     setBusy(false)
-    if (!r) { toast.push({ kind: 'error', message: 'Panic cool failed — could not reach the daemon' }); return }
+    if (!r) { toast.push({ kind: 'error', message: 'No se pudo enfriar porque el servicio no respondió' }); return }
     toast.push({
       kind: r.applied ? 'success' : 'warn',
       message: r.applied
-        ? `Panic cool applied — floored to ${r.stapmW} W, fan Aggressive.`
-        : `Panic cool requested (fan set to Aggressive), but the ${r.stapmW} W floor was not verified.`,
+        ? `Enfriamiento aplicado. TDP de ${r.stapmW} W y ventilador en modo Intenso.`
+        : `Enfriamiento solicitado con ventilador en modo Intenso. TDP de ${r.stapmW} W sin verificar.`,
     })
   }
 
   return (
-    <Frame title="Panic cool" testid="panic-card" hint={<Badge tone="danger">immediate</Badge>}>
+    <SecondaryFrame icon="temp" title="Enfriamiento de emergencia" testid="panic-card" hint={<Badge tone="danger">Acción inmediata</Badge>}>
       <div className="grid2">
-        <Readout label="Sustained floor" value={String(PANIC_STAPM_W)} unit="W" />
-        <Readout label="Fan" value="Aggressive" />
+        <Readout label="TDP sostenido" value={String(PANIC_STAPM_W)} unit="W" />
+        <Readout label="Ventilador" value="Intenso" />
       </div>
-      <p className="muted">Too hot, right now? Drop straight to an {PANIC_STAPM_W} W sustained floor and max out the fan — no waiting, no menus.</p>
+      <p className="muted">Reduce de inmediato el TDP y aumenta la velocidad del ventilador.</p>
       <div className="row-end">
         <Button variant="danger" testid="panic-cool" onClick={() => { void go() }} disabled={busy}>
-          {busy ? 'Cooling…' : 'Panic cool'}
+          {busy ? 'Enfriando…' : 'Enfriar ahora'}
         </Button>
       </div>
-    </Frame>
+    </SecondaryFrame>
   )
 }

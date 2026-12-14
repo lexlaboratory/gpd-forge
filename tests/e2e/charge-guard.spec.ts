@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — the charge guard card. GPL-3.0-or-later.
 //
 // The thing most worth testing here is not a number, it is a REFUSAL. Anything called a charge guard
@@ -10,7 +11,7 @@ import { DashboardPage } from './pages/DashboardPage'
 test.describe('Charge guard', () => {
   test.beforeEach(async ({ page }) => {
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-system').click()
+    await openSection(page, 'system')
     await expect(page.getByTestId('page-system')).toBeVisible()
   })
 
@@ -49,7 +50,7 @@ test.describe('Charge guard', () => {
     // Reloaded, not just re-rendered: the toggle has to have reached the daemon, otherwise this
     // tests React state and nothing else.
     await page.reload()
-    await page.getByTestId('nav-system').click()
+    await openSection(page, 'system')
     await expect(page.getByTestId('charge-guard-cool')).toHaveAttribute('aria-pressed', 'true')
 
     // Leave it as it was found — the mock daemon holds state across specs in this serial suite.

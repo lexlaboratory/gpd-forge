@@ -17,7 +17,7 @@ public sealed class SessionStoreTests
     public void Sessions_are_listed_newest_first()
     {
         using var temp = new TempSessionDir();
-        var store = new SessionStore(temp.Path);
+        var store = new SessionStore(temp.Path, new FakeSessionClock(T0.AddDays(1)));
         store.Add(Session("a.exe", T0, 30));
         store.Add(Session("b.exe", T0.AddHours(2), 30));
 
@@ -30,9 +30,9 @@ public sealed class SessionStoreTests
     {
         using var temp = new TempSessionDir();
         var added = Session("game.exe", T0, 45);
-        new SessionStore(temp.Path).Add(added);
+        new SessionStore(temp.Path, new FakeSessionClock(T0.AddDays(1))).Add(added);
 
-        var reopened = new SessionStore(temp.Path).List();
+        var reopened = new SessionStore(temp.Path, new FakeSessionClock(T0.AddDays(1))).List();
         Assert.Single(reopened);
         Assert.Equal("game.exe", reopened[0].App);
         Assert.Equal(added.Id, reopened[0].Id);
@@ -43,7 +43,7 @@ public sealed class SessionStoreTests
     public void Get_returns_one_session_or_null()
     {
         using var temp = new TempSessionDir();
-        var store = new SessionStore(temp.Path);
+        var store = new SessionStore(temp.Path, new FakeSessionClock(T0.AddDays(1)));
         var one = Session("game.exe", T0, 20);
         store.Add(one);
 
@@ -55,7 +55,7 @@ public sealed class SessionStoreTests
     public void Filtering_by_app_is_case_insensitive()
     {
         using var temp = new TempSessionDir();
-        var store = new SessionStore(temp.Path);
+        var store = new SessionStore(temp.Path, new FakeSessionClock(T0.AddDays(1)));
         store.Add(Session("Game.exe", T0, 10));
         store.Add(Session("other.exe", T0.AddHours(1), 10));
 
@@ -82,7 +82,7 @@ public sealed class SessionStoreTests
     {
         using var temp = new TempSessionDir();
         File.WriteAllText(Path.Combine(temp.Path, "sessions.json"), "{not-json");
-        var store = new SessionStore(temp.Path);
+        var store = new SessionStore(temp.Path, new FakeSessionClock(T0.AddDays(1)));
 
         Assert.Empty(store.List());
         Assert.Single(Directory.GetFiles(temp.Path, "sessions.json.corrupt-*"));
@@ -102,7 +102,7 @@ public sealed class SessionStoreTests
           null
         ]
         """);
-        var store = new SessionStore(temp.Path);
+        var store = new SessionStore(temp.Path, new FakeSessionClock(T0.AddDays(1)));
         var only = Assert.Single(store.List());
 
         Assert.NotEqual(Guid.Empty, only.Id);

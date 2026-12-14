@@ -1,12 +1,14 @@
 // GPD Forge UI — Profiles page (per-app rules + MotionAssistant import). GPL-3.0-or-later.
+import { SecondaryFrame } from './SecondaryFrame'
 import { useCallback, useEffect, useState } from 'react'
 import type { AppRule, AppRulesInfo, GpuFeature, GpuInfo, ImportResult, ModeId, Telemetry } from '../types'
 import {
   importMotionAssistant,
   getAppRules, addAppRule, updateAppRule, deleteAppRule, moveAppRule, getGpu,
 } from '../api'
-import { Frame, Badge, Button, Chip, Segmented, Unavailable } from '../components'
+import { Badge, Button, Chip, Segmented, Unavailable } from '../components'
 import { useToast } from '../Toast'
+import { PRESET_LABEL } from './shared'
 
 // Only used before the first response arrives (or while the daemon is down): the daemon is the
 // authority on which modes a rule may select, and it sends them with every ruleset.
@@ -22,30 +24,30 @@ export function MotionAssistantImportCard() {
     setBusy(true)
     const r = await importMotionAssistant().catch(() => null)
     setBusy(false)
-    if (!r) { toast.push({ kind: 'error', message: 'MotionAssistant import failed' }); return }
+    if (!r) { toast.push({ kind: 'error', message: 'No se pudo importar desde MotionAssistant' }); return }
     setResult(r)
     toast.push({
       kind: r.found > 0 ? 'success' : 'info',
-      message: r.found > 0 ? `Imported ${r.found} profile${r.found === 1 ? '' : 's'} from MotionAssistant` : `No MotionAssistant profiles found at ${r.path}`,
+      message: r.found > 0 ? `Se importaron ${r.found} perfil${r.found === 1 ? '' : 'es'} de MotionAssistant` : `No se encontraron perfiles de MotionAssistant en ${r.path}`,
     })
   }
 
   return (
-    <Frame
-      title="Import from MotionAssistant"
+    <SecondaryFrame icon="profiles"
+      title="Importar de MotionAssistant"
       hint={result
-        ? <Badge tone={result.found > 0 ? 'ok' : 'muted'}>{result.found} found</Badge>
-        : "Reads MotionAssistant's saved per-profile TDP"}
+        ? <Badge tone={result.found > 0 ? 'ok' : 'muted'}>{result.found} perfiles encontrados</Badge>
+        : "Consulta los límites de TDP guardados por MotionAssistant"}
     >
       <div className="row">
         <Button variant="accent" testid="import-ma" onClick={doImport} disabled={busy}>
-          {busy ? 'Importing…' : 'Import from MotionAssistant'}
+          {busy ? 'Importando…' : 'Importar de MotionAssistant'}
         </Button>
       </div>
       {result && (
         <>
           <ul className="rules" data-testid="import-ma-results">
-            {result.profiles.length === 0 && <li className="rule">No profiles found at {result.path}</li>}
+            {result.profiles.length === 0 && <li className="rule">No se encontraron perfiles en {result.path}</li>}
             {result.profiles.map((p) => (
               <li key={p.name} className="rule">
                 <span className="rule-app">{p.name}</span>
@@ -54,11 +56,11 @@ export function MotionAssistantImportCard() {
               </li>
             ))}
           </ul>
-          <p className="muted">Read from <code>{result.path}</code>.</p>
+          <p className="muted">Archivo de origen <code>{result.path}</code></p>
         </>
       )}
-      <p className="muted">Apply an imported profile's numbers on the Power page's presets — this only reads and lists them.</p>
-    </Frame>
+      <p className="muted">Para usar estos valores, introdúcelos en los ajustes de Potencia.</p>
+    </SecondaryFrame>
   )
 }
 
@@ -80,23 +82,23 @@ function RuleForm({ match, mode, modes, onMatch, onMode, onSave, onCancel, saveL
       <input
         className="job-input"
         value={match}
-        placeholder="process name (e.g. cyberpunk2077)"
-        aria-label="Process name to match"
+        placeholder="Nombre del proceso, p. ej. cyberpunk2077"
+        aria-label="Nombre del proceso para la regla"
         data-testid={`${testid}-match`}
         onChange={(e) => onMatch(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter') onSave() }}
       />
       <Segmented
-        label="Mode for this app"
+        label="Modo para esta aplicación"
         testid={`${testid}-mode`}
         value={mode}
-        options={modes.map((m) => ({ id: m, label: m, testid: `${testid}-mode-${m}` }))}
+        options={modes.map((m) => ({ id: m, label: PRESET_LABEL[m] ?? m, testid: `${testid}-mode-${m}` }))}
         onChange={onMode}
       />
       <Button variant="accent" testid={`${testid}-save`} onClick={onSave} disabled={busy || match.trim() === ''}>
         {saveLabel}
       </Button>
-      {onCancel && <Button variant="ghost" testid={`${testid}-cancel`} onClick={onCancel}>Cancel</Button>}
+      {onCancel && <Button variant="ghost" testid={`${testid}-cancel`} onClick={onCancel}>Cancelar</Button>}
     </div>
   )
 }
@@ -132,7 +134,7 @@ export function PerAppRulesCard({ tele = null }: { tele?: Telemetry | null } = {
       toast.push({ kind: 'success', message: ok })
       return true
     } catch (e) {
-      toast.push({ kind: 'error', message: e instanceof Error ? e.message : 'Rule change failed' })
+      toast.push({ kind: 'error', message: e instanceof Error ? e.message : 'No se pudo cambiar la regla' })
       return false
     } finally {
       setBusy(false)
@@ -144,26 +146,26 @@ export function PerAppRulesCard({ tele = null }: { tele?: Telemetry | null } = {
   const activeRule = active?.ruleId ? info?.rules.find((r) => r.id === active.ruleId) ?? null : null
 
   const doAdd = async () => {
-    if (await run(() => addAppRule(draftMatch.trim(), draftMode), `Rule added for "${draftMatch.trim()}"`)) setDraftMatch('')
+    if (await run(() => addAppRule(draftMatch.trim(), draftMode), `Regla agregada para «${draftMatch.trim()}»`)) setDraftMatch('')
   }
   const doSaveEdit = async () => {
     if (!editing) return
     const target = editing
-    if (await run(() => updateAppRule(target.id, { match: target.match, mode: target.mode, enabled: target.enabled }), 'Rule saved')) setEditing(null)
+    if (await run(() => updateAppRule(target.id, { match: target.match, mode: target.mode, enabled: target.enabled }), 'Regla guardada')) setEditing(null)
   }
 
   return (
-    <Frame
-      title="Per-app profiles"
+    <SecondaryFrame icon="profiles"
+      title="Perfiles por aplicación"
       testid="per-app-profiles"
-      hint={info && <Badge tone={info.autoProfiles ? 'ok' : 'muted'}>{info.autoProfiles ? 'live' : 'auto-switching off'}</Badge>}
+      hint={info && <Badge tone={info.autoProfiles ? 'ok' : 'muted'}>{info.autoProfiles ? 'Activo' : 'Cambio automático pausado'}</Badge>}
     >
-      {offline && <Unavailable testid="rules-offline" reason="The daemon is not answering, so these rules cannot be read or changed right now." />}
+      {offline && <Unavailable testid="rules-offline" reason="El servicio no responde. Las reglas estarán disponibles cuando se restablezca la conexión." />}
 
       {info && !info.autoProfiles && (
         <Unavailable
           testid="rules-auto-off"
-          reason="Automatic profile switching is disabled (GPDFORGE_AUTO_PROFILES=0). These rules are stored and editable, but nothing is applying them."
+          reason="El cambio automático de perfiles está en pausa. Puedes guardar cambios en las reglas para cuando se reanude."
         />
       )}
 
@@ -172,25 +174,25 @@ export function PerAppRulesCard({ tele = null }: { tele?: Telemetry | null } = {
       {tele?.acKnown === false && (
         <Unavailable
           testid="rules-paused"
-          reason="The power source cannot be read right now, so rule switching is paused and the readout below is the last one taken. It resumes on its own once the battery query recovers."
+          reason="El cambio automático está en pausa hasta que se pueda leer la fuente de energía. Se muestra la última lectura."
         />
       )}
 
       <p className="muted" data-testid="active-rule">
         {!info || !active
-          ? 'Waiting for the first foreground sample…'
+          ? 'Detectando la aplicación en primer plano…'
           : activeRule
-            ? <>Now: <strong>{active.mode}</strong> — matched <code>{activeRule.match}</code> against <code>{active.process ?? 'unknown'}</code>.</>
-            : <>Now: <strong>{active.mode}</strong> — no rule matched <code>{active.process ?? 'unknown'}</code>, so this is the {active.acConnected ? 'AC' : 'battery'} default.</>}
+            ? <>Modo activo <strong>{PRESET_LABEL[active.mode] ?? active.mode}</strong> · La regla <code>{activeRule.match}</code> coincide con <code>{active.process ?? 'desconocido'}</code>.</>
+            : <>Modo activo <strong>{PRESET_LABEL[active.mode] ?? active.mode}</strong> · Ajuste para {active.acConnected ? 'cargador' : 'batería'} aplicado a <code>{active.process ?? 'desconocido'}</code>.</>}
       </p>
 
-      <ul className="rules" aria-label="Per-app rules, highest precedence first">
-        {info?.rules.length === 0 && <li className="rule" data-testid="rules-empty">No rules. Every app falls back to the AC/battery default.</li>}
+      <ul className="rules" aria-label="Reglas por aplicación, en orden de prioridad">
+        {info?.rules.length === 0 && <li className="rule" data-testid="rules-empty">Las aplicaciones usarán el modo de su fuente de energía hasta que agregues reglas.</li>}
         {info?.rules.map((r, i) => (
           <li key={r.id} className="rule cap-row app-rule" data-testid="rule-row">
             {editing?.id === r.id ? (
               <RuleForm
-                testid="rule-edit" busy={busy} saveLabel="Save"
+                testid="rule-edit" busy={busy} saveLabel="Guardar"
                 match={editing.match} mode={editing.mode} modes={modes}
                 onMatch={(v) => setEditing({ ...editing, match: v })}
                 onMode={(v) => setEditing({ ...editing, mode: v })}
@@ -201,23 +203,23 @@ export function PerAppRulesCard({ tele = null }: { tele?: Telemetry | null } = {
               <>
                 <span className="rule-app">
                   {r.match}{!r.enabled && ' '}
-                  {!r.enabled && <Badge tone="muted">off</Badge>}
-                  {activeRule?.id === r.id && <> <Badge tone="ok" testid="rule-active">deciding now</Badge></>}
+                  {!r.enabled && <Badge tone="muted">Desactivada</Badge>}
+                  {activeRule?.id === r.id && <> <Badge tone="ok" testid="rule-active">En uso</Badge></>}
                 </span>
                 <span className="rule-arrow">→</span>
-                <span className="rule-mode">{r.mode}</span>
+                <span className="rule-mode">{PRESET_LABEL[r.mode] ?? r.mode}</span>
                 <span className="row">
-                  <Chip on={r.enabled} testid="rule-toggle" title="Enable or disable this rule" disabled={busy}
-                    onClick={() => run(() => updateAppRule(r.id, { match: r.match, mode: r.mode, enabled: !r.enabled }), r.enabled ? 'Rule disabled' : 'Rule enabled')}>
-                    {r.enabled ? 'on' : 'off'}
+                  <Chip on={r.enabled} testid="rule-toggle" title="Activar o desactivar esta regla" disabled={busy}
+                    onClick={() => run(() => updateAppRule(r.id, { match: r.match, mode: r.mode, enabled: !r.enabled }), r.enabled ? 'Regla desactivada' : 'Regla activada')}>
+                    {r.enabled ? 'Activa' : 'Inactiva'}
                   </Chip>
-                  <Button testid="rule-up" title="Higher precedence" disabled={busy || i === 0}
-                    onClick={() => run(() => moveAppRule(r.id, -1), 'Rule moved up')}>↑</Button>
-                  <Button testid="rule-down" title="Lower precedence" disabled={busy || i === info.rules.length - 1}
-                    onClick={() => run(() => moveAppRule(r.id, 1), 'Rule moved down')}>↓</Button>
-                  <Button testid="rule-edit-start" disabled={busy} onClick={() => setEditing(r)}>Edit</Button>
+                  <Button testid="rule-up" title="Subir prioridad" disabled={busy || i === 0}
+                    onClick={() => run(() => moveAppRule(r.id, -1), 'Prioridad aumentada')}>↑</Button>
+                  <Button testid="rule-down" title="Bajar prioridad" disabled={busy || i === info.rules.length - 1}
+                    onClick={() => run(() => moveAppRule(r.id, 1), 'Prioridad reducida')}>↓</Button>
+                  <Button testid="rule-edit-start" disabled={busy} onClick={() => setEditing(r)}>Editar</Button>
                   <Button variant="danger" testid="rule-delete" disabled={busy}
-                    onClick={() => run(() => deleteAppRule(r.id), `Rule "${r.match}" deleted`)}>Delete</Button>
+                    onClick={() => run(() => deleteAppRule(r.id), `Regla «${r.match}» eliminada`)}>Eliminar</Button>
                 </span>
               </>
             )}
@@ -226,25 +228,26 @@ export function PerAppRulesCard({ tele = null }: { tele?: Telemetry | null } = {
       </ul>
 
       <RuleForm
-        testid="rule-add" busy={busy || offline} saveLabel="Add rule"
+        testid="rule-add" busy={busy || offline} saveLabel="Agregar regla"
         match={draftMatch} mode={draftMode} modes={modes}
         onMatch={setDraftMatch} onMode={setDraftMode} onSave={doAdd}
       />
 
       <p className="muted">
-        Matched as a lowercase substring of the foreground process name (<code>.exe</code> ignored), first
-        enabled rule wins — use ↑/↓ when two rules could claim the same app. Anything unmatched falls back
-        to the AC/battery default.
+        Se aplica la primera regla activa que coincide con parte del nombre del proceso en primer plano.
+        La búsqueda ignora mayúsculas y la extensión <code>.exe</code>. Usa ↑ o ↓ para ajustar la prioridad.
       </p>
-    </Frame>
+    </SecondaryFrame>
   )
 }
 
-export function ProfilesPage({ tele = null }: { tele?: Telemetry | null } = {}) {
+export function ProfilesPage() {
   return (
     <>
       <MotionAssistantImportCard />
-      <PerAppRulesCard tele={tele} />
+      <SecondaryFrame icon="profiles" title="Perfiles por aplicación" hint={<Badge tone="muted">En pausa</Badge>}>
+        <p className="muted">Las reglas guardadas se conservan. Cambia el perfil desde Control manual.</p>
+      </SecondaryFrame>
       <GpuProfileCard />
     </>
   )
@@ -275,24 +278,24 @@ export function GpuProfileCard() {
   // null = the driver did not answer for this feature. Deliberately distinct from "unsupported" and
   // from "off": collapsing the three is how a panel starts lying about hardware.
   const describe = (f: GpuFeature | null | undefined) =>
-    f === null || f === undefined ? 'not readable'
-      : !f.supported ? 'not supported by this GPU'
-      : f.value !== null ? `${f.enabled ? 'on' : 'off'} · ${f.value}`
-      : f.enabled ? 'on' : 'off'
+    f === null || f === undefined ? 'Sin lectura'
+      : !f.supported ? 'Incompatible con esta GPU'
+      : f.value !== null ? `${f.enabled ? 'Activo' : 'Desactivado'} · ${f.value}`
+      : f.enabled ? 'Activo' : 'Desactivado'
 
   const s = info.settings
   const rows: [string, string][] = s ? [
     ['Anti-Lag', describe(s.antiLag)],
     ['Chill', describe(s.chill)],
     ['Boost', describe(s.boost)],
-    ['Image sharpening', describe(s.imageSharpening)],
-    ['Frame rate cap', describe(s.frameRateCap)],
+    ['Nitidez de imagen', describe(s.imageSharpening)],
+    ['Límite de FPS', describe(s.frameRateCap)],
   ] : []
 
   return (
-    <Frame title="AMD Radeon profile" hint="Applied automatically when the mode changes">
+    <SecondaryFrame icon="gpu" title="Perfil AMD Radeon" hint="Los ajustes se aplican al cambiar de modo.">
       <p className="muted" data-testid="gpu-adapter">
-        {info.adapter ?? 'Radeon'} · ADLX {info.adlxVersion ?? 'unknown'}
+        {info.adapter ?? 'Radeon'} · ADLX {info.adlxVersion ?? 'sin versión'}
       </p>
 
       <div data-testid="gpu-current">
@@ -303,20 +306,19 @@ export function GpuProfileCard() {
 
       {info.modeProfiles && (
         <>
-          <p className="muted">What each mode applies:</p>
+          <p className="muted">Ajustes por modo</p>
           <ul className="muted" data-testid="gpu-mode-profiles">
             {Object.entries(info.modeProfiles).map(([mode, p]) => {
               const on = [p.antiLag && 'Anti-Lag', p.chill && 'Chill', p.boost && 'Boost'].filter(Boolean)
-              return <li key={mode}>{mode}: {on.length > 0 ? on.join(' + ') : 'leaves the GPU as configured'}</li>
+              return <li key={mode}>{PRESET_LABEL[mode] ?? mode} · {on.length > 0 ? on.join(' + ') : 'Conserva los ajustes de la GPU'}</li>
             })}
           </ul>
         </>
       )}
 
       <p className="muted">
-        AMD refuses Chill together with Boost or Anti-Lag, so a profile never sets both — the
-        conflicting feature is turned off first rather than the pair being sent and half-applied.
+        Chill es incompatible con Boost y Anti-Lag. El perfil desactiva la función incompatible antes de aplicar el ajuste.
       </p>
-    </Frame>
+    </SecondaryFrame>
   )
 }

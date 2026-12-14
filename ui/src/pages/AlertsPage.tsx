@@ -1,15 +1,16 @@
 // GPD Forge UI — Alerts page (alert center). GPL-3.0-or-later.
+import { SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useState } from 'react'
 import type { AlertEvent } from '../types'
 import { getAlerts, acknowledgeAlert, acknowledgeAllAlerts, deleteAlert } from '../api'
-import { Frame, Segmented, Button, Badge } from '../components'
+import { Segmented, Button, Badge } from '../components'
 import type { Tone } from '../components'
 
 const FILTERS = [
-  { id: 'all', label: 'All' },
-  { id: 'info', label: 'Info' },
+  { id: 'all', label: 'Todas' },
+  { id: 'info', label: 'Información' },
   { id: 'aviso', label: 'Aviso' },
-  { id: 'critica', label: 'Critica' },
+  { id: 'critica', label: 'Crítica' },
 ] as const
 type FilterId = typeof FILTERS[number]['id']
 
@@ -32,19 +33,19 @@ export function AlertsPage({ onChanged }: { onChanged?: () => void }) {
   const remove = async (id: string) => { await deleteAlert(id).catch(() => {}); await load(); onChanged?.() }
   return (
     <div className="alerts-page">
-      <Frame title="Alert center" hint="Local events from GPD Forge">
+      <SecondaryFrame icon="alerts" title="Centro de alertas">
         <div className="row">
-          <Segmented options={FILTERS} value={filter} onChange={setFilter} label="Alert severity filter" />
-          <Button variant="ghost" onClick={ackAll} disabled={!items.some((x) => !x.acknowledged)}>Mark all read</Button>
+          <Segmented options={FILTERS} value={filter} onChange={setFilter} label="Filtrar por gravedad" />
+          <Button variant="ghost" onClick={ackAll} disabled={!items.some((x) => !x.acknowledged)}>Marcar todas como leídas</Button>
         </div>
-        {loading && <p className="muted">Loading alerts…</p>}
-        {!loading && visible.length === 0 && <p className="muted" data-testid="alerts-empty">No alerts — your system is quiet.</p>}
+        {loading && <p className="muted">Cargando alertas…</p>}
+        {!loading && visible.length === 0 && <p className="muted" data-testid="alerts-empty">No hay alertas para este filtro.</p>}
         <div className="alert-list" aria-live="polite">
           {visible.map((a) => <article key={a.id} className={`alert-card alert-${sev(a)} ${a.acknowledged ? 'read' : 'unread'}`}>
             <div className="alert-card-head">
               {/* Tone comes from the same normalised string as the border colour, so a severity the
                   daemon has never sent degrades to a neutral pill instead of a wrong one. */}
-              <Badge tone={TONES[sev(a)] ?? 'muted'}>{sev(a) || 'unknown'}</Badge>
+              <Badge tone={TONES[sev(a)] ?? 'muted'}>{FILTERS.find((f) => f.id === sev(a))?.label ?? 'Sin clasificar'}</Badge>
               {/* The daemon coalesces a continuous condition into one alert with a count. Showing
                   it is the point: one row saying "x62" is readable, sixty identical rows were not.
                   Optional because an older daemon omits the field entirely. */}
@@ -53,19 +54,19 @@ export function AlertsPage({ onChanged }: { onChanged?: () => void }) {
               )}
               <span className="muted">
                 {/* First seen, then last — the span is what tells you if it is still happening. */}
-                {new Date(a.timestampUtc).toLocaleString()}
-                {a.lastSeenUtc && (a.count ?? 1) > 1 && ` → ${new Date(a.lastSeenUtc).toLocaleTimeString()}`}
+                {new Date(a.timestampUtc).toLocaleString('es-MX')}
+                {a.lastSeenUtc && (a.count ?? 1) > 1 && ` → ${new Date(a.lastSeenUtc).toLocaleTimeString('es-MX')}`}
               </span>
             </div>
             <h3>{a.title}</h3><p>{a.message}</p>
-            {a.technicalData && <details><summary>Technical details</summary><pre>{a.technicalData}</pre></details>}
+            {a.technicalData && <details><summary>Detalles técnicos</summary><pre>{a.technicalData}</pre></details>}
             <div className="row-end">
-              {!a.acknowledged && <Button variant="ghost" onClick={() => ack(a.id)}>Mark read</Button>}
-              <Button variant="ghost" onClick={() => remove(a.id)}>Delete</Button>
+              {!a.acknowledged && <Button variant="ghost" onClick={() => ack(a.id)}>Marcar como leída</Button>}
+              <Button variant="ghost" onClick={() => remove(a.id)}>Eliminar</Button>
             </div>
           </article>)}
         </div>
-      </Frame>
+      </SecondaryFrame>
     </div>
   )
 }

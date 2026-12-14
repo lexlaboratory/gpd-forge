@@ -193,23 +193,12 @@ kept in the mock for manual experimentation. Poll `GET /telemetry` instead.
   power cycle and the clock is re-sent the same way: only **Restart** returns it to automatic.
 
 ### `GET /mode`  ·  `POST /mode`  ·  `POST /mode/auto`
-- `GET  → { active: ModeId, auto: boolean, decidedBy: { ruleId, match, process } | null }` — `auto` is
-  whether the daemon may switch the mode on its own (auto-profiles); `decidedBy` names the app rule
-  that chose the mode in force, and is `null` for the user's pick, the power-source default, or with
-  `auto` off. Both added 2026-10-11: Auto used to be a switch in the UI only, so the dashboard said
-  "Manual: Windows" while auto-profiles had moved the handheld to gaming at 25 W behind it.
-- `POST /mode/auto { enabled: boolean } → ` the `GET /mode` body. `400` without a boolean. Turning it
-  on hands the mode back to the app in front: the focus loop switches after its usual ~4.5 s
-  hysteresis. Off keeps the mode in force as the user's pick, and nothing switches it automatically —
-  neither auto-profiles nor the AC/battery switch (`/power-source`); `ModeState` itself refuses an
-  automatic switch while Auto is off, so a pick cannot be overwritten by a switch already under way.
-  Kept across restarts (`mode.json`); with Auto off the saved mode is restored whoever chose it.
-- `POST { name: ModeId } → { active: ModeId, tdp: string, frameCap: string | null }` — switches the
-  active mode (applies its TDP + fan curve) and **turns `auto` off**: a mode picked here holds until
-  `POST /mode/auto { enabled: true }`. `400` on unknown mode. Selecting a mode — the same one
-  included — ends a manual `POST /tdp` override. It does not end a game profile's TDP
-  (`GET /profiles/active`): re-picking `gaming` with that game in front writes the game's watts
-  (owner `game-profile`); picking another mode ends the profile.
+- `GET /mode` returns `{ active: ModeId, auto: false, decidedBy: null }`. The foreground
+  worker is paused for this release. Stored rules remain available for editing.
+- `POST /mode/auto` accepts only `{ enabled: false }` for compatibility. Enabling returns 400.
+- `POST /mode { name: ModeId }` selects a preset and clears a temporary TDP override.
+  The response includes `active`, `tdp` and `frameCap`. The selection holds until another
+  explicit choice or a configured power transition. Thermal protection stays active.
 - `tdp` is the apply outcome: `AppliedVerified`, `AppliedUnverified`, `SkippedConflict` (a rival
   power controller holds TDP), `UnknownMode`, or `HeldByGuardian` (F1, 2026-09-25) — the thermal
   guardian is throttling, so nothing was written; its ceiling, computed under the new mode, stays in
@@ -247,6 +236,12 @@ extra frames. Raise the cap, lower the target, or turn one of them off."
 ```
 
 ### `POST /tdp`
+
+Manual control rejects changes with HTTP 409 (`tdp_protected`) while thermal protection,
+an explicit tuning sweep or another active power controller owns the limit. Read `GET /tdp`
+after an adjustment. A `writing` or `stale` result cannot confirm the current limit.
+The owner `power-source` indicates a configured change between battery and AC.
+
 `POST { stapmW: number } → { requested: number, observed: number | null, verified: boolean }`
 Applies a sustained TDP through the **closed loop**: the daemon re-reads the PM table. If the firmware
 reverted the limit, `verified:false` and `observed` reflects what actually held (this is the honest
@@ -654,14 +649,12 @@ disagree. Read-only. The setup wizard calls this once on its incumbents-check st
 
 ### `GET /power-source`  ·  `POST /power-source`  (per-power-source auto mode-switch)
 - `GET → { enabled: boolean, onBatteryMode: ModeId, onAcMode: ModeId }`
-- `POST { enabled?, onBatteryMode?, onAcMode? } → { …config }` — partial update (only sent fields
-  change; a blank/whitespace mode string is ignored rather than clearing the field).
+- `POST { enabled?, onBatteryMode?, onAcMode? }` merges and persists valid fields in
+  `power-source.json`. Unknown presets return 400. A failed save returns 503.
+- Switching defaults to off. A transition between two known states selects the configured
+  preset even in manual mode. Initial and missing readings do not cause transitions.
+  Editing this configuration does not immediately switch profiles.
 
-When enabled, the daemon switches the active mode the instant AC connects or disconnects (edge-
-triggered, not every tick) — e.g. auto-drop to Battery mode on unplug, back to Windows mode on
-plug-in. Applied the same way `POST /mode` is: through `ProfileApplier`, which yields if another
-power controller (MotionAssistant/GPD Tool) is running. Not while Auto is off (`GET /mode` →
-`auto: false`, 2026-10-11): a mode the user picked holds through an AC edge too.
 
 ### `GET /fan`  ·  `POST /fan`  (fan mode + manual duty — WRITES are GATED)
 Both responses also include `status`: `{ requestedDuty, observedDuty, verified,
@@ -872,12 +865,8 @@ the sleep study (`powercfg /sleepstudy`) and the battery-health sample (`powercf
 until the game ends.
 
 ### `GET /auto-fps`  ·  `POST /auto-fps`  (Auto-TDP to a target FPS)
-- `GET → { enabled: boolean, targetFps: number }`
-- `POST { targetFps: number, enable: boolean } → { enabled, targetFps }` — a PID loop then steers sustained
-  TDP to hold `targetFps` at the least power, active in gaming mode once FPS telemetry is available.
-  It writes only when its STAPM changes what is in force: inside the ±2 FPS deadband (or pinned at
-  8/30 W) nothing is written, and firmware reverts are left to the 30 s reassert. It steers from the
-  last TDP actually written — after a mode switch, the mode's preset — not from a stale counter.
+- `GET` reports `enabled: false`. Attempts to enable automatic TDP through this endpoint
+  or settings import return 400. Manual driver frame caps remain separate.
 
 ### `GET /tuner`  ·  `POST /tuner/start`  (auto-tuner TDP sweep)
 - `GET → { running: boolean, goal: 'MaxFps'|'BestEfficiency'|'HoldTarget', targetFps: number|null,

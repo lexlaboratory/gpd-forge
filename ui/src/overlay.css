@@ -264,3 +264,17 @@ button { font: inherit; user-select: none; -webkit-tap-highlight-color: transpar
 }
 .qam-advice-apply:disabled { opacity: 0.6; cursor: default; }
 .qam-advice-error { color: var(--warn, var(--text)); }
+
+:root[data-theme=light] .qam {
+  --accent: #104fd2;
+  --text: #101e45;
+  --text-dim: #36466a;
+  --text-faint: #44577b;
+  background: linear-gradient(140deg,#cff8fbeF,#e5eefffa 30%,#cbdcfff5 74%,#dffffbf5);
+  border: 1px solid white;
+  border-radius: 20px;
+  padding: 12px;
+  gap: 10px;
+}
+
+.qam-mode.on .crystal-icon { filter:brightness(0) invert(1) }

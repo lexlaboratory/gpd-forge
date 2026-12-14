@@ -91,6 +91,8 @@ export interface TdpInfo {
   intentStapmW?: number | null
   /** Optional details supplied by newer daemons. */
   error?: string | null
+  stale?: boolean
+  writing?: boolean
   verificationStatus?: string | null
 }
 

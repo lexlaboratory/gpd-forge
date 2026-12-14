@@ -8,11 +8,17 @@ export class DashboardPage {
   readonly tdpSlider: Locator
   readonly tdpValue: Locator
   readonly activeMode: Locator
+  readonly sourceSwitch: Locator
+  readonly batteryProfile: Locator
+  readonly acProfile: Locator
 
   constructor(page: Page) {
     this.page = page
     this.device = page.getByTestId('device')
-    this.stats = page.locator('.tile')
+    this.stats = page.getByRole('region', { name: 'Telemetría' }).locator('[data-testid^="stat-"]')
+    this.sourceSwitch = page.getByRole('switch', { name: 'Por energía' })
+    this.batteryProfile = page.getByLabel('Perfil en batería')
+    this.acProfile = page.getByLabel('Perfil conectado')
     this.tdpSlider = page.getByTestId('tdp-slider')
     this.tdpValue = page.getByTestId('tdp-value')
     this.activeMode = page.getByTestId('active-mode')
@@ -33,6 +39,10 @@ export class DashboardPage {
   }
 
   async pickMode(id: string) {
+    if ((id === 'ai' || id === 'standby') && !(await this.mode(id).isVisible())) {
+      await this.page.getByText('Más perfiles y diagnóstico').click()
+    }
     await this.mode(id).click()
+    await expect(this.mode(id)).toBeEnabled()
   }
 }

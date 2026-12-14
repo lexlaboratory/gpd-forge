@@ -6,10 +6,11 @@
 //   GET /app-rules        which rule claims each game, and whether it carries settings of its own;
 //   GET /profiles/active  which profile is in force right now (polled once, by the shell).
 // Numbers follow the Sessions page's rule: null is "not measured" and renders as a dash, never as 0.
+import { SecondaryFrame } from './SecondaryFrame'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ActiveGameProfile, AppRulesInfo, GameSummary, GamesResponse, ModeStats, Preset } from '../types'
 import { getAppRules, getProfiles, getSessionGames } from '../api'
-import { Badge, Frame, Unavailable, type Tone } from '../components'
+import { Badge, Unavailable, type Tone } from '../components'
 import { AUTO_PROFILES_OFF, describeOverrides, displayName, profileState, type ProfileKind } from '../gameProfile'
 import { GameProfileSheet } from './GameProfileSheet'
 import { AdvisorCard } from '../AdvisorCard'
@@ -20,13 +21,13 @@ const DASH = '—'
 const num = (v: number | null | undefined, digits = 1) => (v == null || !Number.isFinite(v) ? DASH : v.toFixed(digits))
 const day = (iso: string) => {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? DASH : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return Number.isNaN(d.getTime()) ? DASH : d.toLocaleDateString('es-MX', { month: 'short', day: 'numeric' })
 }
 
 const STATE: Record<ProfileKind, { label: string; tone: Tone }> = {
-  profile: { label: 'Profile', tone: 'ok' },
-  rule: { label: 'Mode only', tone: 'info' },
-  none: { label: 'No profile', tone: 'muted' },
+  profile: { label: 'Perfil', tone: 'ok' },
+  rule: { label: 'Solo modo', tone: 'info' },
+  none: { label: 'Sin perfil', tone: 'muted' },
 }
 
 /** Rules change from other windows too (the overlay's save button), so the list re-reads them —
@@ -89,30 +90,30 @@ export function GamesPage({ active = null }: { active?: ActiveGameProfile | null
         />
       )}
 
-      <Frame title="Detected games" testid="games-list"
-             hint={games ? `${list.length} game${list.length === 1 ? '' : 's'} · most played first` : undefined}>
-        {loading && <p className="muted">Loading your games…</p>}
+      <SecondaryFrame icon="games" title="Juegos detectados" testid="games-list"
+             hint={games ? `${list.length} juego${list.length === 1 ? '' : 's'} · por tiempo de juego` : undefined}>
+        {loading && <p className="muted">Cargando juegos…</p>}
         {!loading && failed && (
           <p className="muted" data-testid="games-error">
-            The daemon did not answer. Your games come from its play history, so there is nothing to show until it is back.
+            El servicio de GPD Forge no respondió al consultar los juegos.
           </p>
         )}
         {!loading && rulesFailed && (
           <Unavailable testid="games-rules-offline"
-            reason="the rules could not be read, so which games have a profile cannot be shown or changed right now." />
+            reason="Los perfiles de juego estarán disponibles cuando el servicio pueda consultar las reglas." />
         )}
         {/* F1 audit round 4: the cards still read "Profile" — the settings are stored — but with the
             focus worker off nothing puts them on, and the page must not let that pass unsaid. */}
         {rules && !rules.autoProfiles && (
-          <Unavailable testid="games-auto-off" reason={`Profiles are stored and editable, but ${AUTO_PROFILES_OFF}.`} />
+          <Unavailable testid="games-auto-off" reason={`Puedes editar los perfiles mientras ${AUTO_PROFILES_OFF}.`} />
         )}
         {!loading && !failed && !fpsAvailable && (
           <Unavailable testid="games-no-fps"
-            reason="frame-rate telemetry is off, so no game can be detected. A game is recognised by the frames it presents (PresentMon)." />
+            reason="Para detectar juegos, activa la telemetría de FPS con PresentMon." />
         )}
         {!loading && !failed && fpsAvailable && list.length === 0 && (
           <p className="muted" data-testid="games-empty">
-            No game detected yet — one appears here after it has presented frames for a minute.
+            Los juegos aparecen después de generar fotogramas durante al menos un minuto.
           </p>
         )}
 
@@ -126,7 +127,7 @@ export function GamesPage({ active = null }: { active?: ActiveGameProfile | null
             ))}
           </div>
         )}
-      </Frame>
+      </SecondaryFrame>
 
       {/* The open game's advice, else the game in front's. Applying re-reads the rules so the card's
           "Profile" state follows; an open sheet keeps its own draft and is not overwritten. */}
@@ -148,28 +149,28 @@ function GameCard({ game: g, rules, active, open, disabled, cardRef, onOpen }: {
   const inForce = !!active?.active && rule != null && active.ruleId === rule.id
   const state = STATE[kind]
   const summary = kind === 'profile' ? describeOverrides(rule!.overrides)
-    : kind === 'rule' ? `${PRESET_LABEL[rule!.mode] ?? rule!.mode} mode, nothing else changed`
-    : 'The AC/battery default decides'
+    : kind === 'rule' ? `Usa el modo ${PRESET_LABEL[rule!.mode] ?? rule!.mode}`
+    : 'Usa el modo de la fuente de energía'
   return (
     <button type="button" ref={cardRef} className={`game-card${open ? ' open' : ''}${kind === 'profile' ? ' has-profile' : ''}`}
             data-testid={`games-card-${g.app}`} aria-expanded={open} disabled={disabled} onClick={onOpen}>
       <span className="game-card-head">
         <span className="game-name">{displayName(g.app)}</span>
-        {inForce && <Badge tone="ok" testid={`games-live-${g.app}`}>In force</Badge>}
+        {inForce && <Badge tone="ok" testid={`games-live-${g.app}`}>Activo</Badge>}
         <Badge tone={state.tone} testid={`games-state-${g.app}`}>{state.label}</Badge>
       </span>
       <span className="game-meta">
-        Last played <span data-testid={`games-last-${g.app}`}>{day(g.lastPlayedUtc)}</span>
-        {' · '}<span data-testid={`games-sessions-${g.app}`}>{g.sessions} session{g.sessions === 1 ? '' : 's'}</span>
+        Última partida <span data-testid={`games-last-${g.app}`}>{day(g.lastPlayedUtc)}</span>
+        {' · '}<span data-testid={`games-sessions-${g.app}`}>{g.sessions} sesi{g.sessions === 1 ? 'ón' : 'ones'}</span>
       </span>
       <span className="game-stats">
-        <Stat testid={`games-fps-${g.app}`} value={num(g.fpsAvg)} label="FPS avg" />
-        <Stat testid={`games-low-${g.app}`} value={num(g.fps1PctLow)} label="1% low" />
-        <Stat testid={`games-watts-${g.app}`} value={num(g.packageAvgW)} unit={g.packageAvgW == null ? undefined : 'W'} label="Power avg" />
+        <Stat testid={`games-fps-${g.app}`} value={num(g.fpsAvg)} label="FPS promedio" />
+        <Stat testid={`games-low-${g.app}`} value={num(g.fps1PctLow)} label="1 % bajo" />
+        <Stat testid={`games-watts-${g.app}`} value={num(g.packageAvgW)} unit={g.packageAvgW == null ? undefined : 'W'} label="Potencia media" />
         {/* F6: what an hour of this game costs. Labelled by basis: the battery drain is the whole
             system, the package alone leaves out the screen and board, so the two must not read alike. */}
         <Stat testid={`games-whh-${g.app}`} value={num(g.whPerHour)} unit={g.whPerHour == null ? undefined : 'Wh/h'}
-              label={g.energySource === 'package' ? 'Energy (chip)' : 'Energy'} />
+              label={g.energySource === 'package' ? 'Energía del chip' : 'Energía'} />
       </span>
       <ModeComparison app={g.app} modes={g.modes} />
       <span className="game-summary" data-testid={`games-summary-${g.app}`}>{summary}</span>
@@ -181,13 +182,13 @@ function GameCard({ game: g, rules, active, open, disabled, cardRef, onOpen }: {
  *  alone compares nothing. Spans, not a table: it sits inside the card's button. */
 function ModeComparison({ app, modes }: { app: string; modes?: ModeStats[] }) {
   if (!modes || modes.length < 2) return null
-  const basis = modes[0].energySource === 'package' ? 'chip power' : 'battery drain'
+  const basis = modes[0].energySource === 'package' ? 'Potencia del chip' : 'Descarga de batería'
   return (
     <span className="game-ab" data-testid={`games-ab-${app}`}>
-      <span className="game-ab-k">Gaming vs battery · {basis}</span>
+      <span className="game-ab-k">Turbo y Juego eco · {basis}</span>
       {/* Units once in a header row: repeated on every cell they did not fit a 720 px card. */}
       <span className="game-ab-row game-ab-head">
-        <span /><span>FPS</span><span>Low</span><span>W</span><span>FPS/W</span>
+        <span /><span>FPS</span><span>1 %</span><span>W</span><span>FPS/W</span>
       </span>
       {modes.map((m) => (
         <span key={m.mode} className="game-ab-row" data-testid={`games-ab-${app}-${m.mode}`}>

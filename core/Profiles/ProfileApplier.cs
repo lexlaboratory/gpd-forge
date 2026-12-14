@@ -55,7 +55,8 @@ public sealed class ProfileApplier(
     /// ending the manual override there broke TdpIntent's rule that it lives until the mode changes —
     /// alt-tabbing out of Elden Ring, or saving only its fan mode, dropped the 12 W set in the overlay.
     /// </summary>
-    public async Task<ApplyReport> ApplyWithReportAsync(string mode, bool clearManual, CancellationToken ct)
+    public async Task<ApplyReport> ApplyWithReportAsync(string mode, bool clearManual, CancellationToken ct,
+        string presetOwner = TdpOwner.Mode)
     {
         var preset = ModeProfiles.For(mode);
         if (preset is null) return new ApplyReport(ApplyOutcome.UnknownMode, []);
@@ -64,7 +65,7 @@ public sealed class ProfileApplier(
         var manual = clearManual ? null : intent?.Manual(mode);
         var game = intent?.Game(mode);
         var profile = manual ?? game ?? preset.Value;
-        var owner = manual is not null ? TdpOwner.Manual : game is null ? TdpOwner.Mode : TdpOwner.GameProfile;
+        var owner = manual is not null ? TdpOwner.Manual : game is null ? presetOwner : TdpOwner.GameProfile;
 
         if (detector.OthersRunning(out var names))
         {

@@ -47,7 +47,7 @@ public class EcRamConcurrencyTests
     }
 
     [Fact]
-    public void Concurrent_reads_and_writes_from_separate_instances_never_interleave()
+    public async Task Concurrent_reads_and_writes_from_separate_instances_never_interleave()
     {
         var port = new SequenceCheckingPort();
         var fan = new EcRam(port);
@@ -56,7 +56,7 @@ public class EcRamConcurrencyTests
         var writer = Task.Run(() => { for (int i = 0; i < 400; i++) fan.WriteByte(0x1809, (byte)i); });
         var reader = Task.Run(() => { for (int i = 0; i < 400; i++) rpm.ReadWord(0x0218); });
         var reader2 = Task.Run(() => { for (int i = 0; i < 400; i++) rpm.ReadByte(0x0275); });
-        Task.WaitAll(writer, reader, reader2);
+        await Task.WhenAll(writer, reader, reader2);
 
         Assert.Equal(0, port.Interleavings);
     }

@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — adaptive density E2E. GPL-3.0-or-later.
 //
 // The audit found every interactive target under the 44px accessibility floor: steppers at 34px,
@@ -65,7 +66,7 @@ test.describe('Adaptive density', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('data-density', 'pad')
 
-    await page.getByTestId('nav-profiles').click()
+    await openSection(page, 'profiles')
     await expect(page.getByTestId('page-profiles')).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-density', 'mouse')
   })

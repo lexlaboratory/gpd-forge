@@ -1,9 +1,10 @@
+import { openSection } from './pages/navigation'
 import { test, expect } from './fixtures'
 
 const gotoSection = async (page: import('./fixtures').Page, section: string) => {
   await page.addInitScript(() => localStorage.setItem('forge-setup-done', '1'))
   await page.goto('/', { waitUntil: 'domcontentloaded' })
-  await page.getByTestId(`nav-${section}`).click()
+  await openSection(page, section)
 }
 
 test.describe('thermal controls', () => {
@@ -32,7 +33,7 @@ test.describe('thermal controls', () => {
 
     await expect(page.getByTestId('fan-requested-duty')).toContainText('50%')
     await expect(page.getByTestId('fan-readback-duty')).toContainText('40%')
-    await expect(page.getByTestId('fan-verification')).toContainText('Not verified')
+    await expect(page.getByTestId('fan-verification')).toContainText('Sin verificar')
     await expect(page.getByTestId('fan-manual-duty')).toHaveAttribute('min', '15.7')
     await expect(page.getByTestId('fan-manual-duty')).toHaveAttribute('max', '100')
   })
@@ -43,7 +44,7 @@ test.describe('thermal controls', () => {
       : route.continue())
     await gotoSection(page, 'fan')
 
-    await expect(page.getByTestId('fan-verification')).toContainText('Unknown')
+    await expect(page.getByTestId('fan-verification')).toContainText('Sin lectura')
   })
 
   test('manual duty is shown as a percentage and sends the minimum effective raw value', async ({ page }) => {
@@ -89,14 +90,14 @@ test.describe('thermal controls', () => {
     })
     await gotoSection(page, 'fan')
     const duty = page.getByTestId('fan-manual-duty')
-    await expect(page.getByTestId('fan-verification')).toHaveText('Verified')
+    await expect(page.getByTestId('fan-verification')).toHaveText('Verificado')
 
     await duty.fill('68')
     await duty.dispatchEvent('pointerup')
 
-    await expect(page.getByTestId('fan-verification')).toHaveText('Awaiting readback')
+    await expect(page.getByTestId('fan-verification')).toHaveText('Esperando confirmación')
     await expect(page.getByTestId('fan-requested-duty')).toContainText('68%')
-    await expect(page.getByTestId('fan-verification')).toHaveText('Verified', { timeout: 5000 })
+    await expect(page.getByTestId('fan-verification')).toHaveText('Verificado', { timeout: 5000 })
     await expect(page.getByTestId('fan-readback-duty')).toContainText('68%')
   })
 
@@ -112,20 +113,14 @@ test.describe('thermal controls', () => {
     await expect(page.getByTestId('preset-saved')).toHaveCount(0)
   })
 
-  test('Auto-FPS failure is visible and keeps the confirmed toggle state', async ({ page }) => {
-    await page.route('**/auto-fps', (route) => {
-      if (route.request().method() === 'POST') return route.fulfill({ status: 503, json: { error: 'Auto-FPS write refused' } })
-      return route.fulfill({ json: { enabled: false, targetFps: 60 } })
-    })
-    await gotoSection(page, 'power')
-    const toggle = page.getByTestId('autofps-toggle')
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-
-    await toggle.click()
-
-    await expect(page.getByRole('alert')).toContainText('Auto-FPS write refused')
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    await expect(toggle).toBeEnabled()
+  test('legacy auto-FPS cannot be re-enabled via API or settings', async ({request}) => {
+    const api = 'http://127.0.0.1:8799'
+    for (const key of ['enable','enabled']) {
+      const data = { [key]: true, targetFps: 60 }
+      expect((await request.post(api + '/auto-fps', {data})).status()).toBe(400)
+      expect((await request.post(api + '/settings/import', {data: {autoFps: data}})).status()).toBe(400)
+    }
+    expect(await (await request.get(api + '/auto-fps')).json()).toMatchObject({enabled:false})
   })
 
   test('TDP status separates desired limit, readback, measured watts, owner, and last attempt', async ({ page }) => {
@@ -141,12 +136,12 @@ test.describe('thermal controls', () => {
     await gotoSection(page, 'power')
 
     const status = page.getByTestId('tdp-status')
-    await expect(status).toContainText('Desired: 21 W')
-    await expect(status).toContainText('Read back: 18 W')
-    await expect(status).toContainText('Measured: 24 W')
-    await expect(status).toContainText('Not verified')
-    await expect(status).toContainText('Owner: guardian')
-    await expect(status).toContainText('2 attempts')
+    await expect(page.getByTestId('tdp-desired')).toContainText(/21\s*W/)
+    await expect(page.getByTestId('tdp-readback')).toContainText(/18\s*W/)
+    await expect(page.getByTestId('tdp-measured')).toContainText(/24\s*W/)
+    await expect(status).toContainText('Sin verificar')
+    await expect(status).toContainText('guardian')
+    await expect(status).toContainText('2 intentos')
     await expect(page.getByTestId('tdp-error')).toContainText('Readback differs')
   })
 
@@ -159,9 +154,9 @@ test.describe('thermal controls', () => {
       : route.continue())
     await gotoSection(page, 'power')
 
-    await expect(page.getByTestId('tdp-status')).toContainText('Desired: 15 W')
-    await expect(page.getByTestId('tdp-status')).toContainText('Requested now: 13 W')
-    await expect(page.getByTestId('tdp-status')).toContainText('Read back: 12 W')
+    await expect(page.getByTestId('tdp-desired')).toContainText(/15\s*W/)
+    await expect(page.getByTestId('tdp-requested')).toContainText(/13\s*W/)
+    await expect(page.getByTestId('tdp-readback')).toContainText(/12\s*W/)
   })
 
   test('TDP status separates desired target from the current request and readback', async ({ page }) => {
@@ -173,11 +168,11 @@ test.describe('thermal controls', () => {
     await gotoSection(page, 'power')
 
     const status = page.getByTestId('tdp-status')
-    await expect(status).toContainText('Desired: 15 W')
-    await expect(status).toContainText('Requested now: 12 W')
-    await expect(status).toContainText('Read back: 12 W')
-    await expect(status).toContainText('Verification (last request): Verified')
-    await expect(status).toContainText('Owner: thermal')
+    await expect(page.getByTestId('tdp-desired')).toContainText(/15\s*W/)
+    await expect(page.getByTestId('tdp-requested')).toContainText(/12\s*W/)
+    await expect(page.getByTestId('tdp-readback')).toContainText(/12\s*W/)
+    await expect(status).toContainText('Verificado')
+    await expect(status).toContainText('thermal')
   })
 
   test('a stub backend cannot claim hardware verification from an echoed value', async ({ page }) => {
@@ -189,10 +184,10 @@ test.describe('thermal controls', () => {
     await gotoSection(page, 'power')
 
     const status = page.getByTestId('tdp-status')
-    await expect(status).toContainText('Requested now: 15 W')
-    await expect(status).toContainText('Read back: 15 W')
-    await expect(status).toContainText('Verification (last request): Not verified')
-    await expect(status).not.toContainText('Verification (last request): Verified')
+    await expect(page.getByTestId('tdp-requested')).toContainText(/15\s*W/)
+    await expect(page.getByTestId('tdp-readback')).toContainText(/15\s*W/)
+    await expect(status).toContainText('Sin verificar')
+    await expect(status).not.toContainText('Verificado')
   })
 
   test('trigger diagnostic explains missing controllers', async ({ page }) => {
@@ -201,7 +196,7 @@ test.describe('thermal controls', () => {
     })
     await gotoSection(page, 'hardware')
 
-    await expect(page.getByTestId('trigger-diagnostics')).toContainText('No controller detected')
+    await expect(page.getByTestId('trigger-diagnostics')).toContainText('No se detectó un mando')
     await expect(page.getByTestId('trigger-left')).toContainText('--')
     await expect(page.getByTestId('trigger-right')).toContainText('--')
   })
@@ -210,7 +205,7 @@ test.describe('thermal controls', () => {
     for (const width of [1280, 380]) {
       await page.setViewportSize({ width, height: 800 })
       await gotoSection(page, 'fan')
-      await expect(page.getByRole('radiogroup', { name: 'Fan mode' })).toBeVisible()
+      await expect(page.getByRole('radiogroup', { name: 'Modo del ventilador' })).toBeVisible()
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy()
       await page.screenshot({ path: `test-results/fan-${width}x800.png`, fullPage: true })
       await gotoSection(page, 'power')

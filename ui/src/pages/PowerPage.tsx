@@ -1,12 +1,28 @@
 // GPD Forge UI — Power page (editable per-mode TDP presets). GPL-3.0-or-later.
+import { SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useState } from 'react'
-import type { Preset, AutoFps, TdpInfo, Telemetry, ModeId } from '../types'
-import { getProfiles, setProfile, getAutoFps, setAutoFps, getTdp, getTelemetry, getMode } from '../api'
-import { Badge, Button, Frame, Segmented, Slider, Toggle } from '../components'
+import type { Preset, TdpInfo, Telemetry, ModeId } from '../types'
+import { getProfiles, setProfile, getTdp, getTelemetry, getMode } from '../api'
+import { Badge, Button, Readout, Segmented, Slider } from '../components'
 import { useToast } from '../Toast'
 import { PRESET_LABEL } from './shared'
 import { TunerCard } from './DashboardPage'
 import { GpuClockCard } from './GpuClockCard'
+
+const TDP_OWNER_LABEL: Record<string, string> = {
+  mode: 'Perfil del modo',
+  'power-source': 'Cambio de energía',
+  manual: 'Control manual',
+  panic: 'Enfriamiento de emergencia',
+  'thermal-guardian': 'Protección térmica',
+  'charge-guard': 'Protección de carga',
+  'auto-fps': 'FPS automáticos',
+  tuner: 'Ajuste automático',
+  restore: 'Restauración de ajustes',
+  'resume-restore': 'Restauración al reanudar',
+  reassert: 'Reaplicación del límite',
+  'game-profile': 'Perfil de juego',
+}
 
 export function PowerPage() {
   const [presets, setPresets] = useState<Record<string, Preset>>({})
@@ -15,10 +31,6 @@ export function PowerPage() {
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [afps, setAfps] = useState<AutoFps>({ enabled: false, targetFps: 60 })
-  const [fpsDraft, setFpsDraft] = useState(60)
-  const [fpsError, setFpsError] = useState<string | null>(null)
-  const [fpsPending, setFpsPending] = useState(false)
   const [tdp, setTdp] = useState<TdpInfo | null>(null)
   const [tele, setTele] = useState<Telemetry | null>(null)
   const [activeMode, setActiveMode] = useState<ModeId | null>(null)
@@ -27,10 +39,8 @@ export function PowerPage() {
 
   useEffect(() => {
     getProfiles().then(setPresets)
-      .catch((e) => setSaveError(`Presets could not be loaded: ${e instanceof Error ? e.message : 'unknown error'}`))
-    getAutoFps().then((value) => { setAfps(value); setFpsDraft(value.targetFps) })
-      .catch((e) => setFpsError(`Auto-FPS settings could not be loaded: ${e instanceof Error ? e.message : 'unknown error'}`))
-    getTdp().then(setTdp).catch((e) => setTdpError(`TDP status could not be loaded: ${e instanceof Error ? e.message : 'unknown error'}`))
+      .catch((e) => setSaveError(`No se pudieron cargar los ajustes. ${e instanceof Error ? e.message : 'Error desconocido'}`))
+    getTdp().then(setTdp).catch((e) => setTdpError(`No se pudo consultar el estado del TDP. ${e instanceof Error ? e.message : 'Error desconocido'}`))
     getTelemetry().then(setTele).catch(() => {})
     getMode().then(setActiveMode).catch(() => {})
   }, [])
@@ -55,50 +65,44 @@ export function PowerPage() {
       setDraft(next)
       setPresets((current) => ({ ...current, [mode]: next }))
       setSaved(true)
-      toast.push({ kind: 'success', message: `${PRESET_LABEL[mode] ?? mode} preset saved` })
+      toast.push({ kind: 'success', message: `Ajustes de ${PRESET_LABEL[mode] ?? mode} guardados` })
     } catch (e) {
-      setSaveError(`Preset was not saved: ${e instanceof Error ? e.message : 'unknown error'}`)
+      setSaveError(`No se pudieron guardar los ajustes. ${e instanceof Error ? e.message : 'Error desconocido'}`)
     } finally { setSaving(false) }
   }
-  const toggleFps = async () => {
-    if (fpsPending) return
-    setFpsPending(true)
-    setFpsError(null)
-    try {
-      const next = await setAutoFps(afps.targetFps, !afps.enabled)
-      setAfps(next)
-      setFpsDraft(next.targetFps)
-    } catch (e) {
-      setFpsError(`Auto-FPS was not changed: ${e instanceof Error ? e.message : 'unknown error'}`)
-    } finally { setFpsPending(false) }
-  }
-  const commitFps = async (value: number) => {
-    if (fpsPending) return
-    setFpsPending(true)
-    setFpsError(null)
-    try {
-      const next = await setAutoFps(value, afps.enabled)
-      setAfps(next)
-      setFpsDraft(next.targetFps)
-    } catch (e) {
-      setFpsDraft(afps.targetFps)
-      setFpsError(`Auto-FPS settings were not saved: ${e instanceof Error ? e.message : 'unknown error'}`)
-    } finally { setFpsPending(false) }
-  }
-
   const desired = tdp?.intentStapmW ?? tdp?.manualStapmW ?? (activeMode ? presets[activeMode]?.stapmW : null)
   const verification = tdp?.backend === 'stub'
     ? 'not verified'
     : tdp?.verificationStatus ?? (tdp?.verified == null ? 'unknown' : tdp.verified ? 'verified' : 'not verified')
-  const verifyLabel = verification === 'verified' ? 'Verified' : verification === 'mismatch' || verification === 'not verified'
-    ? 'Not verified' : verification === 'unavailable' || verification === 'unknown' ? 'Unknown' : verification
-  const lastAttempt = tdp?.atUtc ? new Date(tdp.atUtc).toLocaleString() : 'Unknown'
+  const verifyLabel = tdp?.writing ? 'Aplicando…' : tdp?.stale ? 'Lectura anterior'
+    : verification === 'verified' ? 'Verificado'
+    : verification === 'mismatch' || verification === 'not verified' ? 'Sin verificar' : 'Sin lectura'
+  const verifyTone = tdp?.writing || tdp?.stale ? 'muted'
+    : verification === 'verified' ? 'ok'
+    : verification === 'mismatch' || verification === 'not verified' ? 'warn' : 'muted'
+  const lastAttempt = tdp?.atUtc ? new Date(tdp.atUtc).toLocaleString('es-MX') : '—'
+  const owner = tdp?.owner ? TDP_OWNER_LABEL[tdp.owner] ?? tdp.owner : 'Sin datos'
 
   return (
     <>
-      <Frame title="Power presets" hint="Save each mode's desired TDP preset. Saving a preset does not apply it to the hardware.">
+      <SecondaryFrame icon="bolt" title="Estado del TDP" testid="tdp-status"
+        hint={<Badge tone={verifyTone} testid="tdp-verification">{verifyLabel}</Badge>}>
+        <div className="secondary-metrics">
+          <Readout label="Deseado" value={desired == null ? '—' : String(desired)} unit={desired == null ? undefined : 'W'} testid="tdp-desired" />
+          <Readout label="Última solicitud" value={tdp?.stapmW == null ? '—' : String(tdp.stapmW)} unit={tdp?.stapmW == null ? undefined : 'W'} testid="tdp-requested" />
+          <Readout label="Leído del hardware" value={tdp?.observedStapmW == null ? '—' : String(tdp.observedStapmW)} unit={tdp?.observedStapmW == null ? undefined : 'W'} testid="tdp-readback" />
+          <Readout label="Consumo del chip" value={tele?.packageW == null ? '—' : String(tele.packageW)} unit={tele?.packageW == null ? undefined : 'W'} testid="tdp-measured" />
+        </div>
+        <dl className="secondary-details">
+          <div><dt>Responsable de la solicitud</dt><dd data-testid="tdp-owner">{owner}</dd></div>
+          <div><dt>Último intento</dt><dd>{lastAttempt}{tdp?.attempts == null ? '' : ` · ${tdp.attempts} intento${tdp.attempts === 1 ? '' : 's'}`}</dd></div>
+        </dl>
+        {tdp?.backend === 'stub' && <p className="muted">Lectura simulada por el servicio.</p>}
+        {(tdp?.error || tdpError) && <p role="alert" className="muted" data-testid="tdp-error">{tdp?.error ?? tdpError}</p>}
+      </SecondaryFrame>
+      <SecondaryFrame icon="profiles" title="Ajustes de potencia por modo" hint="Guarda los límites que usará el modo cuando se aplique.">
         <Segmented
-          label="Preset mode"
+          label="Modo que vas a editar"
           testid="preset-modes"
           value={mode}
           onChange={setMode}
@@ -107,47 +111,25 @@ export function PowerPage() {
         {draft ? (
           <>
             <div className="grid2">
-              <Slider label="STAPM (sustained)" testid="p-stapm" value={draft.stapmW} min={5} max={40} unit=" W" onChange={(v) => edit('stapmW', v)} />
+              <Slider label="STAPM sostenido" testid="p-stapm" value={draft.stapmW} min={5} max={40} unit=" W" onChange={(v) => edit('stapmW', v)} />
               {!isSustained && <>
-                <Slider label="Fast (boost)" testid="p-fast" value={draft.fastW} min={5} max={45} unit=" W" onChange={(v) => edit('fastW', v)} />
-                <Slider label="Slow" testid="p-slow" value={draft.slowW} min={5} max={45} unit=" W" onChange={(v) => edit('slowW', v)} />
+                <Slider label="Pico rápido" testid="p-fast" value={draft.fastW} min={5} max={45} unit=" W" onChange={(v) => edit('fastW', v)} />
+                <Slider label="Pico prolongado" testid="p-slow" value={draft.slowW} min={5} max={45} unit=" W" onChange={(v) => edit('slowW', v)} />
               </>}
-              <Slider label="Thermal limit" testid="p-tctl" value={draft.tctlC} min={60} max={95} unit=" °C" onChange={(v) => edit('tctlC', v)} />
+              <Slider label="Límite térmico" testid="p-tctl" value={draft.tctlC} min={60} max={95} unit=" °C" onChange={(v) => edit('tctlC', v)} />
             </div>
             {isSustained && <p className="muted" data-testid="preset-sustained-note">
-              No boost sliders here on purpose. This mode runs at one flat ceiling — fast and slow are pinned to STAPM ({draft.stapmW} W).
+              El modo IA usa un límite único de {draft.stapmW} W para STAPM y ambos picos.
             </p>}
           </>
-        ) : <p className="muted">Loading presets…</p>}
+        ) : !saveError && <p className="muted">Cargando los ajustes…</p>}
         <div className="row-end">
-          {saved && <Badge tone="ok" testid="preset-saved">Saved preset</Badge>}
-          <Button variant="accent" testid="preset-apply" onClick={apply} disabled={!draft || saving}>{saving ? 'Saving…' : 'Save preset'}</Button>
+          {saved && <Badge tone="ok" testid="preset-saved">Ajustes guardados</Badge>}
+          <Button variant="accent" testid="preset-apply" onClick={apply} disabled={!draft || saving}>{saving ? 'Guardando…' : 'Guardar ajustes'}</Button>
         </div>
         {saveError && <p role="alert" className="muted" data-testid="preset-error">{saveError}</p>}
-        {saved && <p className="muted">Preset saved. Hardware application is reported in TDP status below.</p>}
-      </Frame>
-      <Frame title="TDP status" hint="Desired limit, current request, hardware readback, and measured package power are separate readings. Verification refers to the last request." testid="tdp-status">
-        <div className="grid2">
-          <p className="muted">Desired: {desired == null ? '--' : `${desired} W`}</p>
-          <p className="muted">Requested now: {tdp?.stapmW == null ? '--' : `${tdp.stapmW} W`}</p>
-          <p className="muted">Read back: {tdp?.observedStapmW == null ? '--' : `${tdp.observedStapmW} W`}</p>
-          <p className="muted">Measured: {tele?.packageW == null ? '--' : `${tele.packageW} W`}</p>
-          <p className="muted">Verification (last request): {verifyLabel}</p>
-          <p className="muted">Owner: {tdp?.owner ?? 'Unknown'}</p>
-          <p className="muted">Last attempt: {lastAttempt}{tdp?.attempts == null ? '' : ` · ${tdp.attempts} attempt${tdp.attempts === 1 ? '' : 's'}`}</p>
-        </div>
-        {(tdp?.error || tdpError) && <p role="alert" className="muted" data-testid="tdp-error">{tdp?.error ?? tdpError}</p>}
-      </Frame>
+      </SecondaryFrame>
       <GpuClockCard />
-      <Frame title="Auto-TDP to FPS" hint="Gaming — hold a target FPS at the least power">
-        <div className="row">
-          <Toggle on={afps.enabled} onClick={toggleFps} label={afps.enabled ? 'Enabled' : 'Disabled'} testid="autofps-toggle" disabled={fpsPending} />
-        </div>
-        <Slider label="Target FPS" testid="autofps-target" value={fpsDraft} min={30} max={120} unit=" fps"
-          disabled={fpsPending} onChange={setFpsDraft} onCommit={commitFps} />
-        <p className="muted">Steers TDP with a PID to keep your FPS at target. Activates in gaming mode once FPS telemetry is available (PresentMon).</p>
-        {fpsError && <p role="alert" className="muted" data-testid="autofps-error">{fpsError}</p>}
-      </Frame>
       <TunerCard />
     </>
   )

@@ -19,11 +19,12 @@ public static class ManualTdpWrite
 {
     /// <summary>
     /// Records <paramref name="stapmW"/> as the active mode's override and writes it. Null when a mode
-    /// change (or a later POST /tdp) superseded it while it waited for the gate; nothing was written.
+    /// change or later request superseded it, or protection vetoed it at the gate. Nothing was written.
     /// The caller validates the band first (<see cref="TdpIntent.IsManualInRange"/>).
     /// </summary>
     public static Task<TdpApplyResult?> ApplyAsync(
-        SerializedTdpController tdp, ModeState mode, TdpIntent intent, int stapmW, CancellationToken ct)
+        SerializedTdpController tdp, ModeState mode, TdpIntent intent, int stapmW, CancellationToken ct,
+        Func<bool>? canWrite = null)
     {
         ArgumentNullException.ThrowIfNull(tdp);
         ArgumentNullException.ThrowIfNull(mode);
@@ -31,10 +32,11 @@ public static class ManualTdpWrite
 
         string askedIn = mode.Active;
         var profile = TdpIntent.ManualProfile(stapmW, askedIn);
-        intent.SetManual(askedIn, profile);
+        long revision = intent.QueueManual();
 
         return tdp.ApplyIfAsync(
-            () => string.Equals(mode.Active, askedIn, StringComparison.Ordinal) && intent.Manual(askedIn) == profile,
+            () => canWrite?.Invoke() != false && string.Equals(mode.Active, askedIn, StringComparison.Ordinal) &&
+                intent.TryCommitManual(revision, askedIn, profile),
             profile, TdpOwner.Manual, ct);
     }
 }

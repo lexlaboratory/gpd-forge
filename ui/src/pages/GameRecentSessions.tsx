@@ -8,17 +8,18 @@ import { useEffect, useState } from 'react'
 import type { GameSession } from '../types'
 import { getSessions } from '../api'
 import { duration, num, when } from './sessionFormat'
+import { PRESET_LABEL } from './shared'
 
 /** The F2 line: how evenly the session ran, what it cost and what it ran under — the numbers that say
  *  whether a profile change helped. Unmeasured values are dashes; mode and cap are left out on sessions
  *  stored before F2 (no mode recorded), where "no cap" would be a guess. */
 export function pacingLine(s: GameSession): string {
   const energy = s.energyWh == null ? '— Wh'
-    : `${num(s.energyWh, 1)} Wh ${s.energySource === 'battery' ? '(battery)' : '(package)'}`
-  const parts = [`0.1% low ${num(s.fps01PctLow, 1)}`, `${num(s.stuttersPerMin, 1)} stutters/min`, energy]
+    : `${num(s.energyWh, 1)} Wh ${s.energySource === 'battery' ? '(batería)' : '(chip)'}`
+  const parts = [`0.1 % bajo ${num(s.fps01PctLow, 1)}`, `${num(s.stuttersPerMin, 1)} tirones/min`, energy]
   if (s.mode) {
-    parts.push(s.mode.charAt(0).toUpperCase() + s.mode.slice(1))
-    parts.push(s.frameCapFps != null ? `cap ${s.frameCapFps}` : 'no cap')
+    parts.push(PRESET_LABEL[s.mode] ?? s.mode)
+    parts.push(s.frameCapFps != null ? `límite de ${s.frameCapFps} FPS` : 'sin límite de FPS')
   }
   return parts.join(' · ')
 }
@@ -40,17 +41,17 @@ export function GameRecentSessions({ app }: { app: string }) {
 
   return (
     <div className="sheet-field" data-testid="game-recent">
-      <span className="sheet-label">Recent sessions</span>
-      {failed && <p className="muted" data-testid="game-recent-error">The sessions could not be read right now.</p>}
-      {!failed && sessions == null && <p className="muted">Loading sessions…</p>}
-      {sessions?.length === 0 && <p className="muted" data-testid="game-recent-empty">No session recorded yet.</p>}
+      <span className="sheet-label">Sesiones recientes</span>
+      {failed && <p className="muted" data-testid="game-recent-error">No se pudieron consultar las sesiones.</p>}
+      {!failed && sessions == null && <p className="muted">Cargando sesiones…</p>}
+      {sessions?.length === 0 && <p className="muted" data-testid="game-recent-empty">Todavía no hay sesiones registradas.</p>}
       {sessions != null && sessions.length > 0 && (
         <ul className="game-recent-list">
           {sessions.map((s) => (
             <li key={s.id} className="game-recent" data-testid={`game-recent-${s.id}`}>
               <span className="game-recent-when">{when(s.startedUtc)}</span>
               <span className="game-recent-stats">
-                {duration(s.durationSeconds)} · {num(s.fpsAvg, 1)} FPS · 1% low {num(s.fps1PctLow, 1)}
+                {duration(s.durationSeconds)} · {num(s.fpsAvg, 1)} FPS · 1 % bajo {num(s.fps1PctLow, 1)}
               </span>
               <span className="game-recent-pacing" data-testid={`game-recent-pacing-${s.id}`}>{pacingLine(s)}</span>
             </li>

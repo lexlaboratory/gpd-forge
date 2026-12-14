@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — display controls (refresh rate + night mode) E2E. GPL-3.0-or-later.
 import { test, expect } from './fixtures'
 import { DashboardPage } from './pages/DashboardPage'
@@ -5,7 +6,7 @@ import { DashboardPage } from './pages/DashboardPage'
 test.describe('Display controls', () => {
   test('refresh-rate control switches and night mode round-trips against the mock', async ({ page }) => {
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-display').click()
+    await openSection(page, 'display')
 
     // Refresh rate: click both supported rates (mock: [48, 60]) and confirm the selection follows —
     // self-contained (doesn't assume which one is active first), so it's safe under CI retries.

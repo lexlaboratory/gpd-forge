@@ -150,8 +150,8 @@ export function Sparkline({
 
   const formattedLast = fmtValue(lastValue, precision)
   const summary = clean.length === 0
-    ? `${label ? label + ': ' : ''}no data`
-    : `${label ? label + ': ' : ''}${withUnit(formattedLast, unit)} — last ${clean.length} sample${clean.length === 1 ? '' : 's'}`
+    ? `${label ? label + ': ' : ''}sin datos`
+    : `${label ? label + ': ' : ''}${withUnit(formattedLast, unit)} · ${clean.length} muestra${clean.length === 1 ? '' : 's'}`
 
   const handleMove = (e: SvgPointerEvent<SVGSVGElement>) => {
     if (!interactive || points.length === 0) return

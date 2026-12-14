@@ -44,6 +44,26 @@ public class ManualTdpEndpointTests(DaemonUnderTest daemon)
     }
 
     [Fact]
+    public async Task Invalid_mode_changes_leave_the_manual_limit_and_its_owner_alone()
+    {
+        await PostOkAsync("/mode", new { name = "battery" });
+        try
+        {
+            await PostOkAsync("/tdp", new { stapmW = 11 });
+            foreach (var name in new string?[] { null, "  ", "does-not-exist" })
+            {
+                var response = await daemon.Client.PostAsJsonAsync("/mode", new { name });
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+                Assert.Equal("battery", (await GetAsync("/mode")).GetProperty("active").GetString());
+                var state = await GetAsync("/tdp");
+                Assert.Equal(11, state.GetProperty("manualStapmW").GetInt32());
+                Assert.Equal("manual", state.GetProperty("owner").GetString());
+            }
+        }
+        finally { await PostOkAsync("/mode", new { name = "windows" }); }
+    }
+
+    [Fact]
     public async Task A_manual_write_keeps_the_active_modes_thermal_limit()
     {
         // Was a hardcoded Tctl 90: in `windows` (92) asking for fewer watts lowered the thermal limit.
@@ -55,6 +75,8 @@ public class ManualTdpEndpointTests(DaemonUnderTest daemon)
         var tdp = await GetAsync("/tdp");
         Assert.Equal("manual", tdp.GetProperty("owner").GetString());
         Assert.Equal(12, tdp.GetProperty("stapmW").GetInt32());
+        Assert.False(tdp.GetProperty("stale").GetBoolean());
+        Assert.False(tdp.GetProperty("writing").GetBoolean());
 
         var newest = (await GetAsync("/audit?limit=1")).GetProperty("writes")[0].GetProperty("detail").GetString();
         int tctl = ModeProfiles.For("windows")!.Value.TctlC;

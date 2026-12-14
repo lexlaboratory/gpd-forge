@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — the version model, end to end. GPL-3.0-or-later.
 //
 // These cover the two states that matter and are easy to get wrong: agreement (the normal case, where
@@ -10,7 +11,7 @@ import { DashboardPage } from './pages/DashboardPage'
 test.describe('Version model', () => {
   test('the About card shows the shell and daemon builds, and stays quiet when they agree', async ({ page }) => {
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-settings').click()
+    await openSection(page, 'settings')
 
     const card = page.getByTestId('version-card')
     await expect(card).toBeVisible()
@@ -45,7 +46,7 @@ test.describe('Version model', () => {
     })
 
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-settings').click()
+    await openSection(page, 'settings')
 
     // The whole point of the card: the disagreement is stated, in a way that says what to do about it.
     const mismatch = page.getByTestId('version-mismatch')

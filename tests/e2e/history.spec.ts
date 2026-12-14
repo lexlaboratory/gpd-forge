@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — telemetry history + CSV export E2E. GPL-3.0-or-later.
 import { test, expect } from './fixtures'
 import { DashboardPage } from './pages/DashboardPage'
@@ -10,7 +11,7 @@ test.describe('Telemetry history', () => {
   test('monitor shows the export control and the daemon has history to export', async ({ page }) => {
     const dash = new DashboardPage(page)
     await dash.goto()
-    await page.getByTestId('nav-monitor').click()
+    await openSection(page, 'monitor')
 
     const exportBtn = page.getByTestId('history-export')
     await expect(exportBtn).toBeVisible()

@@ -60,26 +60,17 @@ const tools = [
   },
   {
     name: 'get_mode',
-    description: 'The active power mode (gaming | gaming-battery | ai | windows | battery | standby), whether Auto is on (the daemon may switch the mode from the app in focus), and decidedBy: the app rule that chose the mode, or null.',
+    description: 'The active power mode (gaming | gaming-battery | ai | windows | battery | standby), auto=false and decidedBy=null. Optional AC/battery transitions are configured separately.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     call: () => api('/mode'),
   },
   {
     name: 'set_mode',
-    description: 'Switch the active power mode. Applies that mode\'s TDP preset + fan curve through the closed loop, and turns Auto off: the mode holds until set_auto_mode(true). WRITES to the device.',
+    description: 'Switch the active power mode. Applies that mode\'s TDP preset + fan curve through the closed loop. The manual selection holds until another selection or a configured power-source change. WRITES to the device.',
     inputSchema: { type: 'object', properties: { name: { type: 'string', enum: MODES } }, required: ['name'], additionalProperties: false },
     call: (a) => {
       if (!MODES.includes(a?.name)) throw new Error(`name must be one of ${MODES.join(', ')}`)
       return api('/mode', 'POST', { name: a.name })
-    },
-  },
-  {
-    name: 'set_auto_mode',
-    description: 'Turn Auto on or off. On hands the mode back to the app in focus (per-app rules; the switch follows within ~5 s); off keeps the mode in force. WRITES to the device.',
-    inputSchema: { type: 'object', properties: { enabled: { type: 'boolean' } }, required: ['enabled'], additionalProperties: false },
-    call: (a) => {
-      if (typeof a?.enabled !== 'boolean') throw new Error('enabled must be true or false')
-      return api('/mode/auto', 'POST', { enabled: a.enabled })
     },
   },
   {
@@ -123,15 +114,6 @@ const tools = [
     description: 'Set the fan preference (Auto | Quiet | Balanced | Aggressive | Manual). WRITES to the device.',
     inputSchema: { type: 'object', properties: { mode: { type: 'string' } }, required: ['mode'], additionalProperties: false },
     call: (a) => { if (!a?.mode) throw new Error('mode required'); return api('/fan', 'POST', { mode: a.mode }) },
-  },
-  {
-    name: 'set_auto_fps',
-    description: 'Enable/disable the Auto-TDP-to-FPS controller and set its target FPS. It steers TDP to hold the target at the least power (gaming mode, once FPS telemetry is live). WRITES to the device.',
-    inputSchema: { type: 'object', properties: { targetFps: { type: 'number', minimum: 20, maximum: 240 }, enable: { type: 'boolean' } }, required: ['targetFps', 'enable'], additionalProperties: false },
-    call: (a) => {
-      if (!num(a?.targetFps)) throw new Error('targetFps must be a number')
-      return api('/auto-fps', 'POST', { targetFps: a.targetFps, enable: !!a.enable })
-    },
   },
   {
     name: 'freeze_process',

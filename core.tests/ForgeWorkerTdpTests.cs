@@ -48,7 +48,7 @@ public sealed class ForgeWorkerTdpTests : IDisposable
         _worker = new ForgeWorker(
             NullLogger<ForgeWorker>.Instance, tdp, new StubFanController(), _source, _mode, _autoFps,
             new FpsTdpController(), new FreezerService(new NullSuspender()), _guardian,
-            new ProfileApplier(tdp, _detector, intent: _intent, state: _state), _powerSource, new TunerState(),
+            new ProfileApplier(tdp, _detector, intent: _intent, state: _state, guardian: _guardian), _powerSource, new TunerState(),
             new AlertService(_alertStore), new ChargeGuardService(new MemoryChargeGuardStore()),
             new SessionRecorder(new SessionStore(_dir)),
             _intent, _state, new TdpReasserter(_silicon, tdp, _state, _detector, _intent, _mode, _clock));
@@ -299,7 +299,7 @@ public sealed class ForgeWorkerTdpTests : IDisposable
     {
         // The query's "on battery" fallback is cached for 5 s, and this loop read it as an AC edge:
         // mode to battery, then back to windows, on one WMI glitch — ending any manual override too.
-        _powerSource.Config = new PowerSourceConfig(Enabled: true);
+        _powerSource.Update(new(true, null, null));
         await _worker.StartAsync(CancellationToken.None);
         await Until(() => _state.Last is not null);
 
@@ -316,12 +316,73 @@ public sealed class ForgeWorkerTdpTests : IDisposable
     }
 
     [Fact]
-    public async Task With_auto_off_an_unplug_does_not_switch_the_mode_the_user_picked()
+    public async Task A_power_edge_on_the_first_critical_sample_never_writes_the_hotter_preset()
     {
-        // Auto off is "keep what I picked" (2026-10-11): no automatic switch of any kind. The AC switch
-        // used to overwrite the pick and save it as automatic — and a restart then came back in the
-        // default mode with Auto still off, so nothing would ever switch it back.
-        _powerSource.Config = new PowerSourceConfig(Enabled: true);
+        _mode.Pick("battery");
+        _powerSource.Update(new(true, "battery", "gaming"));
+        await _worker.StartAsync(CancellationToken.None);
+        await TickAsync(Cool() with { AcConnected = false });
+        int writes = _silicon.Writes;
+
+        await TickAsync(Cool() with { AcConnected = true, CpuTempC = 99 });
+
+        Assert.Equal("gaming", _mode.Active);
+        Assert.Equal(writes + 1, _silicon.Writes);
+        Assert.Equal(TdpOwner.ThermalGuardian, _state.Last!.Value.Owner);
+        Assert.True(_state.Last.Value.Requested.StapmW <= _guardian.Config.ThrottleFloorW);
+        Assert.True(_state.Last.Value.Requested.StapmW <= ModeProfiles.For("battery")!.Value.StapmW);
+        await TickAsync(Cool() with { AcConnected = true, CpuTempC = 99 });
+        Assert.Equal(writes + 1, _silicon.Writes);
+
+        _guardian.Configure(_guardian.Config with { Enabled = false });
+        await TickAsync(Cool() with { AcConnected = true });
+        Assert.Equal(TdpOwner.Restore, _state.Last!.Value.Owner);
+        Assert.Equal(ModeProfiles.For("gaming"), _state.Last.Value.Requested);
+    }
+
+    [Fact]
+    public async Task A_transition_yielding_to_a_rival_does_not_reassert_the_old_manual_limit()
+    {
+        _mode.Pick("windows");
+        _powerSource.Update(new(true, "battery", "gaming"));
+        await _worker.StartAsync(CancellationToken.None);
+        await TickAsync(Cool() with { AcConnected = true });
+        _intent.SetManual("windows", TdpIntent.ManualProfile(17, "windows"));
+        _detector.Rival = true;
+        await TickAsync(Cool() with { AcConnected = false });
+        Assert.True(_state.Ownership.Stale);
+        Assert.Equal("battery", _mode.Active);
+        Assert.Null(_intent.Manual("windows"));
+        Assert.Empty(Writes("power-source"));
+
+        _detector.Rival = false;
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        await TickAsync(Cool() with { AcConnected = false });
+        Assert.False(_state.Ownership.Stale);
+        Assert.Equal(TdpOwner.Reassert, _state.Last!.Value.Owner);
+        Assert.Equal(ModeProfiles.For("battery"), _state.Last.Value.Requested);
+    }
+
+    [Fact]
+    public async Task A_power_transition_can_reapply_the_same_preset_over_a_temporary_manual_override()
+    {
+        _mode.Pick("windows");
+        _powerSource.Update(new(true, null, null));
+        await _worker.StartAsync(CancellationToken.None);
+        await TickAsync(Cool() with { AcConnected = false });
+        _intent.SetManual("windows", TdpIntent.ManualProfile(10, "windows"));
+        await TickAsync(Cool() with { AcConnected = false });
+        Assert.NotNull(_intent.Manual("windows"));
+        await TickAsync(Cool() with { AcConnected = true });
+        Assert.Null(_intent.Manual("windows"));
+        Assert.Equal(ModeProfiles.For("windows"), _state.Last!.Value.Requested);
+        Assert.Equal("power-source", _state.Last.Value.Owner);
+        Assert.True(_state.Last.Value.Verified);
+    }
+
+    [Fact]
+    public async Task A_manual_pick_holds_until_an_explicitly_configured_power_transition()
+    {
         _mode.Pick("gaming");
         await _worker.StartAsync(CancellationToken.None);
         await Until(() => _state.Last is not null);
@@ -332,6 +393,17 @@ public sealed class ForgeWorkerTdpTests : IDisposable
         Assert.Equal("gaming", _mode.Active);
         Assert.True(_mode.ChosenByUser);
         Assert.Single(Writes(TdpOwner.Mode));   // the startup apply, and nothing since
+
+        _powerSource.Update(new(true, null, null));
+        await TickAsync(Cool() with { AcConnected = false });
+        Assert.Equal("gaming", _mode.Active);
+        await TickAsync(Cool() with { AcConnected = true });
+        Assert.Equal("windows", _mode.Active);
+        await TickAsync(Cool() with { AcConnected = false });
+        Assert.Equal("battery", _mode.Active);
+        Assert.False(_mode.Auto);
+        Assert.Single(Writes(TdpOwner.Mode));
+        Assert.Equal(2, Writes("power-source").Count());
     }
 
     private sealed class NullSuspender : IProcessSuspender

@@ -18,7 +18,7 @@ export type Direction = 'up' | 'down' | 'left' | 'right'
  */
 export const CANCEL_EVENT = 'forge:cancel'
 
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+const FOCUSABLE = 'summary, button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 interface Box { el: HTMLElement; x: number; y: number }
 
@@ -70,8 +70,9 @@ export function useSpatialNav(
     const root = rootRef.current
     if (!root) return
 
+    const modal = () => root.querySelector<HTMLElement>('[aria-modal="true"]')
     const move = (dir: Direction) => {
-      const boxes = centres(root)
+      const boxes = centres(modal() ?? root)
       if (boxes.length === 0) return
       const active = document.activeElement as HTMLElement | null
       const current = boxes.find((b) => b.el === active)
@@ -90,7 +91,39 @@ export function useSpatialNav(
         sorted[0]?.el.focus()
       }
     }
-    const activate = () => (document.activeElement as HTMLElement | null)?.click()
+    // The pad cannot send native arrow keys to a closed select or a range input.
+    // Horizontal presses adjust one step, vertical presses still move between rows.
+    const padMove = (dir: Direction) => {
+      const el = document.activeElement
+      if ((dir === 'left' || dir === 'right') && (modal() ?? root).contains(el)) {
+        const delta = dir === 'left' ? -1 : 1
+        if (el instanceof HTMLSelectElement && !el.disabled) {
+          const index = el.selectedIndex + delta
+          if (el.options[index] && !el.options[index].disabled) {
+            el.selectedIndex = index
+            el.dispatchEvent(new Event('change', { bubbles: true }))
+          }
+          return
+        }
+        if (el instanceof HTMLInputElement && el.type === 'range' && !el.disabled) {
+          const prior = el.value
+          if (el.step === 'any') return
+          el.stepUp(delta)
+          if (el.value !== prior) {
+            el.dispatchEvent(new Event('input', { bubbles: true }))
+            el.dispatchEvent(new KeyboardEvent('keyup', {
+              key: delta > 0 ? 'ArrowRight' : 'ArrowLeft', bubbles: true,
+            }))
+          }
+          return
+        }
+      }
+      move(dir)
+    }
+    const activate = () => {
+      const active = document.activeElement
+      if (active instanceof HTMLElement && (modal() ?? root).contains(active)) active.click()
+    }
 
     const onKey = (e: KeyboardEvent) => {
       // Never hijack arrows inside a text field or a slider — those own their own arrow keys.
@@ -115,23 +148,26 @@ export function useSpatialNav(
     const axis = { x: 0, y: 0 }
     const edge = (i: number, down: boolean) => { const was = prev.get(i) ?? false; prev.set(i, down); return down && !was }
     const poll = () => {
-      const gp = Array.from(navigator.getGamepads?.() ?? []).find(Boolean)
+      const gp = !document.hidden && document.hasFocus() && Array.from(navigator.getGamepads?.() ?? []).find(Boolean)
       if (gp) {
         const b = (i: number) => !!gp.buttons[i]?.pressed
-        if (edge(12, b(12))) move('up')
-        if (edge(13, b(13))) move('down')
-        if (edge(14, b(14))) move('left')
-        if (edge(15, b(15))) move('right')
+        if (edge(12, b(12))) padMove('up')
+        if (edge(13, b(13))) padMove('down')
+        if (edge(14, b(14))) padMove('left')
+        if (edge(15, b(15))) padMove('right')
         if (edge(0, b(0))) activate()
-        if (edge(1, b(1))) onCancel?.()
-        if (edge(4, b(4))) onPrevPage?.()
-        if (edge(5, b(5))) onNextPage?.()
+        if (edge(1, b(1))) {
+          if (modal()) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+          else onCancel?.()
+        }
+        if (edge(4, b(4)) && !modal()) onPrevPage?.()
+        if (edge(5, b(5)) && !modal()) onNextPage?.()
         const ax = gp.axes[0] ?? 0
         const ay = gp.axes[1] ?? 0
-        if (ay > 0.6 && axis.y <= 0.6) move('down')
-        if (ay < -0.6 && axis.y >= -0.6) move('up')
-        if (ax > 0.6 && axis.x <= 0.6) move('right')
-        if (ax < -0.6 && axis.x >= -0.6) move('left')
+        if (ay > 0.6 && axis.y <= 0.6) padMove('down')
+        if (ay < -0.6 && axis.y >= -0.6) padMove('up')
+        if (ax > 0.6 && axis.x <= 0.6) padMove('right')
+        if (ax < -0.6 && axis.x >= -0.6) padMove('left')
         axis.x = ax; axis.y = ay
       }
       raf = requestAnimationFrame(poll)

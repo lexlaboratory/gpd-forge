@@ -1,8 +1,7 @@
 // GPD Forge UI — app shell (multi-page). GPL-3.0-or-later.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ModeDecision, ModeId, ModeInfo, Telemetry } from './types'
-import { getTelemetry, getModeInfo, setMode as apiSetMode, setModeAuto, getAlertSummary } from './api'
-import { Toggle } from './ui'
+import type { ModeId, ModeInfo, Telemetry } from './types'
+import { getTelemetry, getModeInfo, setMode as apiSetMode, getAlertSummary } from './api'
 import { useDensity } from './hooks/useDensity'
 import { useHashRoute } from './hooks/useHashRoute'
 import { useSpatialNav, CANCEL_EVENT } from './hooks/useSpatialNav'
@@ -18,25 +17,25 @@ import { staleSeconds, unsampled } from './pages/shared'
 import { Wizard, isSetupDone } from './Wizard'
 import { ErrorBoundary } from './ErrorBoundary'
 import { CommandPalette } from './CommandPalette'
-import { NavIcon } from './components/NavIcon'
+import { CrystalIcon } from './components/CrystalIcon'
 import { PowerPill } from './PowerPill'
 
 const NAV = [
-  { id: 'dashboard',  label: 'Dashboard' },
-  { id: 'power',      label: 'Power' },
-  { id: 'fan',        label: 'Fan' },
+  { id: 'dashboard',  label: 'Control manual' },
+  { id: 'power',      label: 'Potencia' },
+  { id: 'fan',        label: 'Ventilador' },
   // Replaces the old "Controller" entry, which was a whole top-level section of disabled sliders
   // advertising a feature that does not exist. Hardware reports what this board can and cannot do.
   { id: 'hardware',   label: 'Hardware' },
-  { id: 'display',    label: 'Display' },
-  { id: 'profiles',   label: 'Profiles' },
+  { id: 'display',    label: 'Pantalla' },
+  { id: 'profiles',   label: 'Perfiles' },
   // F1 (2026-09-25): per-game profiles, next to the per-app rules they are stored in.
-  { id: 'games',      label: 'Games' },
+  { id: 'games',      label: 'Juegos' },
   { id: 'monitor',    label: 'Monitor' },
-  { id: 'sessions',   label: 'Sessions' },
-  { id: 'system',     label: 'System' },
-  { id: 'settings',   label: 'Settings' },
-  { id: 'alerts',     label: 'Alerts' },
+  { id: 'sessions',   label: 'Sesiones' },
+  { id: 'system',     label: 'Sistema' },
+  { id: 'settings',   label: 'Ajustes' },
+  { id: 'alerts',     label: 'Alertas' },
 ] as const
 type PageId = typeof NAV[number]['id']
 const PAGE_IDS = NAV.map((n) => n.id)
@@ -71,12 +70,11 @@ export function App() {
     toast.push({ kind: p.skipped.length > 0 ? 'warn' : 'info', message: noticeText(p), duration: 6000 }))
   const [tele, setTele] = useState<Telemetry | null>(null)
   const [active, setActive] = useState<ModeId>('windows')
-  const [auto, setAuto] = useState(true)
-  const [decidedBy, setDecidedBy] = useState<ModeDecision | null>(null)
+  const [auto, setAuto] = useState(false)
   const [connected, setConnected] = useState(false)
   const [lastError, setLastError] = useState<string | null>(null)
   const [retryBusy, setRetryBusy] = useState(false)
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('forge-theme') as 'dark' | 'light') || 'dark')
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('forge-theme') as 'dark' | 'light') || 'light')
   const [textScale, setTextScale] = useState<'normal' | 'large'>(() => (localStorage.getItem('forge-textscale') as 'normal' | 'large') || 'normal')
   const [showWizard, setShowWizard] = useState(() => !isSetupDone())
   const [unreadAlerts, setUnreadAlerts] = useState(0)
@@ -108,7 +106,13 @@ export function App() {
   // button, so a screen reader announces nothing and a d-pad user has to walk back down the nav
   // every single time.
   useEffect(() => {
-    pageRef.current?.focus({ preventScroll: true })
+    const panel = pageRef.current
+    if (document.activeElement?.matches('.forge-tab:focus:not(:focus-visible)') &&
+        window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      panel?.animate([{ opacity: 0.5, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 185, easing: 'cubic-bezier(.23,1,.32,1)' })
+    }
+    panel?.focus({ preventScroll: true })
   }, [page])
 
   useEffect(() => {
@@ -128,7 +132,7 @@ export function App() {
     return () => { alive = false; clearInterval(id) }
   }, [])
 
-  // A GET /mode answer is only taken if no pick or Auto toggle happened since it was asked, and none is
+  // A GET /mode answer is only taken if no pick happened since it was asked, and none is
   // still in flight: served before the POST, a read answers the OLD state and flips the card back.
   const pickSeq = useRef(0)
   const picksInFlight = useRef(0)
@@ -136,7 +140,6 @@ export function App() {
   const takeMode = (m: ModeInfo) => {
     setActive(m.active)
     setAuto(typeof m.auto === 'boolean' ? m.auto : true)
-    setDecidedBy(m.decidedBy ?? null)
   }
   // Read every 2 s whatever Auto says (2026-10-11). Manual used to read once and stop, so the screen
   // kept "Manual: Windows" while the daemon had switched to gaming at 25 W; the overlay, the MCP server
@@ -168,23 +171,19 @@ export function App() {
   const reread = (seq: number) => {
     getModeInfo().then((m) => { if (seq === pickSeq.current) takeMode(m) }).catch(() => {})
   }
-  // Picking a mode turns Auto off in the daemon too (POST /mode): the pick holds until Auto is back on.
+  // A manual selection holds until another selection or a configured power transition.
   const pickMode = (id: ModeId) => {
     const seq = ++pickSeq.current; picksInFlight.current += 1
-    setAuto(false); setDecidedBy(null); setActive(id)
-    return apiSetMode(id).then(() => true, () => { reread(seq); return false })
+    return apiSetMode(id).then((applied) => {
+      if (seq === pickSeq.current) {
+        setActive(applied)
+        setAuto(false)
+      }
+      return applied === id
+    }, () => { reread(seq); return false })
       .finally(() => { picksInFlight.current -= 1 })
   }
-  // The Auto switch is the daemon's. Shown at once, then replaced by what the daemon answered — or put
-  // back if it refused, rather than claiming a state the daemon does not hold.
-  const toggleAuto = (on: boolean) => {
-    const seq = ++pickSeq.current; picksInFlight.current += 1
-    setAuto(on)
-    if (!on) setDecidedBy(null)
-    setModeAuto(on).then(takeMode, () => { setAuto(!on); reread(seq) })
-      .finally(() => { picksInFlight.current -= 1 })
-  }
-  const shared: Shared = { tele, active, auto, decidedBy, setAuto: toggleAuto, pickMode }
+  const shared: Shared = { tele: connected ? tele : null, active, pickMode }
   const connLabel = connected ? 'Live' : 'Offline'
   const activeMode = MODES.find((m) => m.id === active)
   // Since 2026-09-24 the daemon answers GET /telemetry from its sampler's cache. Before, a hung
@@ -195,53 +194,78 @@ export function App() {
   // (audit round 3, 2026-09-24 — staleSeconds reads its null age as "not stale").
   const noReading = connected && unsampled(tele)
 
-  return (
-    <div className="shell" ref={shellRef} data-stale={staleS != null || noReading || undefined}>
-      <a className="skip-link" href="#main-content">Skip to content</a>
-      <aside className="nav">
-        <div className="nav-brand">
-          <img className="brand-logo" src="/logo.svg" alt="" aria-hidden width={36} height={36} />
-          <span className="nav-name">GPD Forge</span>
-        </div>
-        <nav className="nav-list" aria-label="Sections">
-          {NAV.map((n) => (
-            <button key={n.id} type="button" className={`nav-item ${page === n.id ? 'active' : ''}`}
-                    aria-current={page === n.id ? 'page' : undefined}
-                    data-testid={`nav-${n.id}`} onClick={() => setPage(n.id)}>
-              <NavIcon name={n.id} /><span className="nav-label">{n.label}</span>
-              {n.id === 'alerts' && unreadAlerts > 0 && <span className="nav-badge" aria-label={`${unreadAlerts} unread alerts`}>{unreadAlerts > 99 ? '99+' : unreadAlerts}</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="nav-foot" data-testid="active-mode">{auto ? 'Auto' : 'Manual'}: {activeMode?.label}</div>
-      </aside>
+  const [expanded, setExpanded] = useState(false)
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const primary: PageId[] = ['dashboard', 'fan', 'games', 'monitor']
+  useEffect(() => {
+    setExpanded(false)
+    window.scrollTo(0, 0)
+  }, [page])
+  useEffect(() => {
+    if (!expanded) return
+    const close = () => { setExpanded(false); moreRef.current?.focus() }
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    window.addEventListener('keydown', escape)
+    window.addEventListener(CANCEL_EVENT, close)
+    return () => {
+      window.removeEventListener('keydown', escape)
+      window.removeEventListener(CANCEL_EVENT, close)
+    }
+  }, [expanded])
+  function navButton(n: typeof NAV[number]) {
+    return <button key={n.id} type="button" className="forge-tab"
+        aria-current={page === n.id ? 'page' : undefined} data-testid={`nav-${n.id}`}
+        onClick={() => { setExpanded(false); setPage(n.id) }}>
+      <CrystalIcon name={n.id} size={23} />
+      <span>{n.label}</span>
+      {n.id === 'alerts' && unreadAlerts > 0 && <span className="forge-count">{unreadAlerts}</span>}
+    </button>
+  }
 
+  return (
+    <div className="shell" lang="es" ref={shellRef} data-stale={staleS != null || noReading || undefined}>
+      <a className="skip-link" href="#main-content">Ir al contenido</a>
       <main className="main">
         <header className="topbar">
-          <div>
-            <h1 className="page-title">{NAV.find((n) => n.id === page)?.label}</h1>
-            <p className="page-sub" data-testid="device">GPD Win 4 · Ryzen AI 9 HX 370</p>
+          <div className="forge-brand" title="GPD Win 4 · Ryzen AI 9 HX 370" data-testid="device">
+            <img src="/logo.svg" width="30" height="30" alt="" aria-hidden="true" />
+            GPD FORGE
           </div>
           <div className="topbar-right">
-            <Toggle on={auto} onClick={() => toggleAuto(!auto)} label="Auto" testid="auto-toggle" />
-            <span className={`conn conn-${connLabel.toLowerCase()}`} data-testid="conn">{connLabel}</span>
+            <span className={`conn conn-${connLabel.toLowerCase()}`} data-testid="conn">{connected ? 'En vivo' : 'Sin conexión'}</span>
             {staleS != null && (
               <span className="conn conn-stale" data-testid="telemetry-stale" role="status"
-                    aria-label={`Telemetry stalled — last reading ${staleS} s ago`}>
-                Stalled · {staleS} s ago
+                    aria-label={`Telemetría detenida; última lectura hace ${staleS} s`}>
+                Detenida · hace {staleS} s
               </span>
             )}
             {noReading && (
               <span className="conn conn-stale" data-testid="telemetry-unsampled" role="status"
-                    aria-label="No telemetry yet — the daemon has not read the hardware">
-                No reading yet
+                    aria-label="Aún no hay telemetría; el servicio no ha leído el equipo">
+                Sin lectura
               </span>
             )}
-            <PowerPill tele={tele} />
+            <PowerPill tele={connected ? tele : null} />
           </div>
         </header>
+        <nav className="forge-tabs" aria-label="Secciones">
+          {NAV.filter(n => primary.includes(n.id)).map(navButton)}
+          <button type="button" className={`forge-tab ${expanded || !primary.includes(page) ? 'selected' : ''}`}
+                  ref={moreRef} aria-expanded={expanded} aria-controls="forge-more"
+                  onClick={() => setExpanded(!expanded)}>
+            <CrystalIcon name="settings" size={23} />
+            <span>Más</span>
+            {unreadAlerts > 0 && <span className="forge-count" aria-label={`${unreadAlerts} alertas`}>{Math.min(unreadAlerts, 99)}</span>}
+          </button>
+        </nav>
+        <nav id="forge-more" hidden={!expanded} aria-label="Más secciones">
+          {NAV.filter(n => !primary.includes(n.id)).map(navButton)}
+        </nav>
+        {auto && <p role="alert" className="legacy-auto">El servicio anterior sigue en automático. Elige un perfil manual.</p>}
+        <h1 className={primary.includes(page) ? 'forge-sr' : 'forge-heading'}>{NAV.find(n => n.id === page)?.label}</h1>
+        <span className="forge-sr" data-testid="active-mode">{auto ? 'Auto' : 'Manual'}: {activeMode?.label}</span>
 
-        <div className="page" id="main-content" data-testid={`page-${page}`}
+        <div key={page} className="page" id="main-content" data-testid={`page-${page}`}
              ref={pageRef} tabIndex={-1} aria-label={NAV.find((n) => n.id === page)?.label}>
           {!connected && (
             <DaemonOfflineBanner
@@ -256,15 +280,15 @@ export function App() {
           <ErrorBoundary resetKey={page}>
           {page === 'dashboard'  && <DashboardPage {...shared} />}
           {page === 'power'      && <PowerPage />}
-          {page === 'fan'        && <FanPage tele={tele} />}
+          {page === 'fan'        && <FanPage tele={shared.tele} />}
           {page === 'hardware'   && <HardwarePage />}
           {page === 'display'    && <DisplayPage />}
-          {page === 'profiles'   && <ProfilesPage tele={tele} />}
+          {page === 'profiles'   && <ProfilesPage />}
           {page === 'games'      && <GamesPage active={activeProfile} />}
-          {page === 'monitor'    && <MonitorPage tele={tele} />}
+          {page === 'monitor'    && <MonitorPage tele={shared.tele} />}
           {page === 'sessions'   && <SessionsPage />}
           {page === 'system'     && <SystemPage tele={tele} />}
-          {page === 'settings'   && <SettingsPage auto={auto} setAuto={toggleAuto} theme={theme} setTheme={setTheme} textScale={textScale} setTextScale={setTextScale} />}
+          {page === 'settings'   && <SettingsPage theme={theme} setTheme={setTheme} textScale={textScale} setTextScale={setTextScale} />}
           {page === 'alerts'     && <AlertsPage onChanged={() => getAlertSummary().then((s) => setUnreadAlerts(s.unread)).catch(() => {})} />}
           </ErrorBoundary>
         </div>

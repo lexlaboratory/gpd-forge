@@ -7,6 +7,9 @@ import { ToastProvider } from './Toast'
 // whole 24 KB main stylesheet to reach about sixty lines of `.qam-*` rules.
 import './overlay.css'
 
+if ('__TAURI_INTERNALS__' in window) document.documentElement.dataset.native = 'true'
+document.documentElement.dataset.theme = localStorage.getItem('forge-theme') === 'dark' ? 'dark' : 'light'
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ToastProvider>

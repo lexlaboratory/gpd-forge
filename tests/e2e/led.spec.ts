@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — advanced hardware-gated controls: LED/RGB E2E. GPL-3.0-or-later.
 import { test, expect } from './fixtures'
 import { DashboardPage } from './pages/DashboardPage'
@@ -5,7 +6,7 @@ import { DashboardPage } from './pages/DashboardPage'
 test.describe('Advanced hardware — LED', () => {
   test('LED mode chips select against the mock', async ({ page }) => {
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-hardware').click()
+    await openSection(page, 'hardware')
 
     // Self-contained (doesn't assume which mode is active first), so it's safe under CI retries —
     // same pattern as the refresh-rate check in display-controls.spec.ts.

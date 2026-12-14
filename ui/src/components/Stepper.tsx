@@ -30,7 +30,7 @@ export function Stepper({
     <div className="stepper" data-testid={testid}>
       <button
         type="button" className="stepper-btn" disabled={disabled || unknown || value <= min}
-        aria-label={`${label} down`} data-testid={decTestid}
+        aria-label={`Reducir ${label}`} data-testid={decTestid}
         onClick={() => value != null && onChange(clamp(value - step))}
       >&minus;</button>
       <span className="stepper-val" aria-live="polite">
@@ -38,7 +38,7 @@ export function Stepper({
       </span>
       <button
         type="button" className="stepper-btn" disabled={disabled || unknown || value >= max}
-        aria-label={`${label} up`} data-testid={incTestid}
+        aria-label={`Aumentar ${label}`} data-testid={incTestid}
         onClick={() => value != null && onChange(clamp(value + step))}
       >+</button>
     </div>

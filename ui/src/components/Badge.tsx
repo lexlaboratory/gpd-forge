@@ -21,7 +21,7 @@ export function Badge({ tone = 'muted', children, testid }: { tone?: Tone; child
 
 /** "Coming soon" marker. Kept distinct from Badge because it carries a promise, not a state. */
 export function Soon({ children }: { children?: ReactNode }) {
-  return <span className="soon">{children ?? 'coming soon'}</span>
+  return <span className="soon">{children ?? 'Próximamente'}</span>
 }
 
 /**
@@ -31,7 +31,7 @@ export function Soon({ children }: { children?: ReactNode }) {
 export function Unavailable({ reason, testid }: { reason: string; testid?: string }) {
   return (
     <p className="muted" data-testid={testid}>
-      <span className="badge badge-unverified">unavailable</span> {reason}
+      <span className="badge badge-unverified">No disponible</span> {reason}
     </p>
   )
 }

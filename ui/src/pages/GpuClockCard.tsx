@@ -3,19 +3,20 @@
 // What it can and cannot do is measured, not assumed (2026-10-13, GPD Win 4 / HX 370): the 890M offers
 // no clock tuning through ADLX, PSMU 0x89 FIXES the clock — idle included — and only a restart hands
 // it back to the driver. So the card never offers "automatic" and always says how to get back to it.
+import { SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useState } from 'react'
 import type { GpuClockInfo } from '../types'
 import { getGpuClock, setGpuClock } from '../api'
-import { Button, Frame, Slider } from '../components'
+import { Button, Slider } from '../components'
 import { useToast } from '../Toast'
 
 const DEFAULT_MHZ = 1400
 
 function stateText(info: GpuClockInfo | null): string {
-  if (info == null) return 'Loading…'
-  if (info.forcedMhz == null) return 'Automatic — the graphics driver decides.'
-  const since = info.sinceUtc ? ` since ${new Date(info.sinceUtc).toLocaleTimeString()}` : ''
-  return `Fixed at ${info.forcedMhz} MHz${since} — automatic again after a restart.`
+  if (info == null) return 'Cargando…'
+  if (info.forcedMhz == null) return 'Frecuencia automática gestionada por el controlador.'
+  const since = info.sinceUtc ? ` desde las ${new Date(info.sinceUtc).toLocaleTimeString('es-MX')}` : ''
+  return `Frecuencia fija de ${info.forcedMhz} MHz${since}. Reinicia para volver al modo automático.`
 }
 
 export function GpuClockCard() {
@@ -28,7 +29,7 @@ export function GpuClockCard() {
   useEffect(() => {
     getGpuClock()
       .then((v) => { setInfo(v); if (v.forcedMhz != null) setDraft(v.forcedMhz) })
-      .catch((e) => setError(`GPU clock status could not be loaded: ${e instanceof Error ? e.message : 'unknown error'}`))
+      .catch((e) => setError(`No se pudo consultar la frecuencia de la GPU. ${e instanceof Error ? e.message : 'Error desconocido'}`))
   }, [])
 
   const apply = async () => {
@@ -38,9 +39,9 @@ export function GpuClockCard() {
     try {
       const next = await setGpuClock(draft)
       setInfo(next)
-      toast.push({ kind: 'success', message: `GPU clock fixed at ${next.forcedMhz} MHz until restart` })
+      toast.push({ kind: 'success', message: `Frecuencia de GPU fijada en ${next.forcedMhz} MHz hasta reiniciar` })
     } catch (e) {
-      setError(`GPU clock was not set: ${e instanceof Error ? e.message : 'unknown error'}`)
+      setError(`No se pudo fijar la frecuencia de la GPU. ${e instanceof Error ? e.message : 'Error desconocido'}`)
       // Show what the daemon holds now rather than what was asked for.
       getGpuClock().then(setInfo).catch(() => {})
     } finally { setBusy(false) }
@@ -48,25 +49,25 @@ export function GpuClockCard() {
 
   const disabled = busy || !info?.supported
   return (
-    <Frame title="GPU clock" hint="Fix the Radeon 890M at one clock. It stays fixed until the handheld restarts." testid="gpu-clock">
+    <SecondaryFrame icon="gpu" title="Frecuencia de la GPU" hint="Fija la frecuencia de la Radeon 890M hasta el próximo reinicio." testid="gpu-clock">
       <p data-testid="gpu-clock-state" role="status">{stateText(info)}</p>
       {info && !info.supported && (
         <p className="muted" data-testid="gpu-clock-unsupported">
-          Not available here: it needs GPD Forge's direct power backend (pawnio-strix) with hardware access on.
+          Requiere el controlador de potencia pawnio-strix y acceso al hardware.
         </p>
       )}
-      <Slider label="Clock" testid="gpu-clock-mhz" value={draft} min={info?.minMhz ?? 400} max={info?.maxMhz ?? 2900}
+      <Slider label="Frecuencia" testid="gpu-clock-mhz" value={draft} min={info?.minMhz ?? 400} max={info?.maxMhz ?? 2900}
         step={50} unit=" MHz" onChange={setDraft} disabled={disabled} />
       <p className="muted">
-        A fixed clock stays fixed when nothing is running, so it costs power at idle. AMD's firmware has no way
-        back to automatic: Restart the handheld to return to it — sleep and a shut-down with Fast Startup keep it.
+        Una frecuencia fija aumenta el consumo en reposo. Reinicia la consola para recuperar la frecuencia automática.
+        La suspensión y el apagado con inicio rápido conservan el ajuste.
       </p>
       <div className="row-end">
         <Button variant="accent" testid="gpu-clock-apply" onClick={apply} disabled={disabled}>
-          {busy ? 'Applying…' : `Fix at ${draft} MHz`}
+          {busy ? 'Aplicando…' : `Fijar en ${draft} MHz`}
         </Button>
       </div>
       {error && <p role="alert" className="muted" data-testid="gpu-clock-error">{error}</p>}
-    </Frame>
+    </SecondaryFrame>
   )
 }

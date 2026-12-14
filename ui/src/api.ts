@@ -36,7 +36,10 @@ export interface TdpResult { requested: number; observed: number | null; verifie
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init)
   if (!res.ok) {
-    const body = await res.json().catch(() => null) as { error?: string | { message?: string } } | null
+    const body = await res.json().catch(() => null) as { error?: string | { code?: string; message?: string } } | null
+    if (typeof body?.error === 'object' && body.error?.code === 'tdp_protected') {
+      throw new Error('El TDP está protegido. Revisa la temperatura y los controles de potencia activos.')
+    }
     const message = typeof body?.error === 'string' ? body.error
       : body?.error && typeof body.error.message === 'string' ? body.error.message
         : `${init?.method ?? 'GET'} ${path} → ${res.status}`
@@ -101,6 +104,7 @@ export const getFan = async () => (await json<{ mode: string }>('/fan')).mode
 export const setFan = async (mode: string) => (await json<{ mode: string }>('/fan', post({ mode }))).mode
 export const getFanInfo = () => json<FanInfo>('/fan')
 export const setFanManualDuty = (manualDuty: number) => json<FanInfo>('/fan', post({ manualDuty }))
+export const setFixedFan = (manualDuty: number) => json<FanInfo>('/fan', post({ mode: 'Manual', manualDuty }))
 
 // --- battery budget ---
 // `game` (F6) asks for another game's budget; without it the daemon uses the game presenting frames.

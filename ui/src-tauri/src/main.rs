@@ -212,13 +212,13 @@ fn main() {
             // 2b) The tray icon. This is what makes closing-to-hide honest rather than a
             // disappearing act: there is always a visible way back, and the tooltip states the
             // thing users get wrong — that the daemon keeps working with the window closed.
-            let show = MenuItem::with_id(app, "show", "Open GPD Forge", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Close window (daemon keeps running)", true, None::<&str>)?;
+            let show = MenuItem::with_id(app, "show", "Abrir GPD Forge", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Cerrar ventana (el servicio sigue activo)", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quit])?;
 
             TrayIconBuilder::with_id("gpd-forge-tray")
                 .icon(app.default_window_icon().expect("bundled icon").clone())
-                .tooltip("GPD Forge — the daemon runs as a Windows service, with or without this window")
+                .tooltip("GPD Forge · El servicio funciona aunque cierres la ventana")
                 .menu(&menu)
                 // The menu must NOT open on a left click, or the primary click has two meanings and
                 // the common action (show the window) becomes the awkward one.

@@ -18,11 +18,12 @@ import type { AppRule, AppRulesInfo, FreezeCandidate, GameSummary, ModeId, Prese
 import { Button, Chip, Segmented, Stepper, Toggle, Unavailable } from '../components'
 import { getFreezeCandidates } from '../api'
 import { Icon } from '../components/Icon'
+import { CrystalIcon } from '../components/CrystalIcon'
 import { useToast } from '../Toast'
 import { CANCEL_EVENT } from '../hooks/useSpatialNav'
 import { AUTO_PROFILES_OFF, AUTO_PROFILES_OFF_SAVED, describeOverrides, displayName, exactRule, governingRule, hasOverrides } from '../gameProfile'
 import { removeGameProfile, saveGameProfile } from '../gameProfileSave'
-import { PRESET_LABEL } from './shared'
+import { FAN_LABEL, PRESET_LABEL } from './shared'
 import { GameRecentSessions } from './GameRecentSessions'
 
 const MIN_W = 5
@@ -45,9 +46,9 @@ function SharpnessRow({ name, testid, value, onChange }: { name: string; testid:
   return (
     <div className="tdp-row">
       <input type="range" min={0} max={100} step={5} value={value} data-testid={`${testid}-slider`}
-        aria-label={`${name} sharpness in percent`} aria-valuetext={`${value} %`}
+        aria-label={`Nitidez de ${name} en porcentaje`} aria-valuetext={`${value} %`}
         onChange={(e) => onChange(clampS(Number(e.target.value)))} />
-      <Stepper label={`${name} sharpness`} value={value} unit="%" min={0} max={100} step={5} onChange={onChange}
+      <Stepper label={`Nitidez de ${name}`} value={value} unit="%" min={0} max={100} step={5} onChange={onChange}
         testid={testid} decTestid={`${testid}-dec`} incTestid={`${testid}-inc`} />
     </div>
   )
@@ -57,25 +58,25 @@ function SharpnessRow({ name, testid, value, onChange }: { name: string; testid:
 function FreezeList({ candidates, error, chosen, onToggle }: {
   candidates: FreezeCandidate[] | null; error: string | null; chosen: readonly string[]; onToggle: (name: string) => void
 }) {
-  if (error) return <Unavailable testid="game-freeze-error" reason={`The running apps could not be listed: ${error}`} />
-  if (!candidates) return <p className="muted" data-testid="game-freeze-loading">Looking for heavy background apps…</p>
+  if (error) return <Unavailable testid="game-freeze-error" reason={`No se pudieron consultar las aplicaciones en ejecución. ${error}`} />
+  if (!candidates) return <p className="muted" data-testid="game-freeze-loading">Buscando aplicaciones en segundo plano…</p>
   const absent = chosen.filter((n) => !candidates.some((c) => c.name === n))
   return (
     <>
-      <div className="row" data-testid="game-freeze-list" role="group" aria-label="Apps to freeze while playing">
+      <div className="row" data-testid="game-freeze-list" role="group" aria-label="Aplicaciones para suspender durante el juego">
         {candidates.map((c) => (
           <Chip key={c.name} on={chosen.includes(c.name)} onClick={() => onToggle(c.name)} testid={freezeTestid(c.name)}>
             {c.name} · {c.memoryMb >= 1024 ? `${(c.memoryMb / 1024).toFixed(1)} GB` : `${c.memoryMb} MB`}
           </Chip>
         ))}
         {absent.map((n) => (
-          <Chip key={n} on onClick={() => onToggle(n)} testid={freezeTestid(n)} title="Not running now">{n} · not running</Chip>
+          <Chip key={n} on onClick={() => onToggle(n)} testid={freezeTestid(n)} title="Sin ejecutar">{n} · sin ejecutar</Chip>
         ))}
       </div>
       {candidates.length === 0 && absent.length === 0 && (
-        <p className="muted" data-testid="game-freeze-empty">No heavy background app is running right now.</p>
+        <p className="muted" data-testid="game-freeze-empty">No hay aplicaciones de alto consumo en segundo plano.</p>
       )}
-      <p className="muted">Suspended while the game is in front, resumed when you leave it or change mode. System processes are never offered.</p>
+      <p className="muted">Estas aplicaciones se suspenden mientras el juego está en primer plano y se reanudan al salir del juego o cambiar de modo.</p>
     </>
   )
 }
@@ -128,7 +129,7 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
         // First switch-on with nothing chosen: tick the measured suggestions that are running now.
         setFreeze((f) => (f.length > 0 ? f : c.running.filter((r) => r.suggested).map((r) => r.name)))
       })
-      .catch((e: unknown) => { if (live) setCandidatesError(e instanceof Error ? e.message : 'unavailable') })
+      .catch((e: unknown) => { if (live) setCandidatesError(e instanceof Error ? e.message : 'Servicio no disponible') })
     return () => { live = false }
   }, [freezeOn, candidates, game.app])
 
@@ -185,17 +186,17 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
       onSaved(await action())
       toast.push({ kind: 'success', message: done })
     } catch (e) {
-      toast.push({ kind: 'error', message: e instanceof Error ? e.message : 'The profile was not saved' })
+      toast.push({ kind: 'error', message: e instanceof Error ? e.message : 'No se pudo guardar el perfil' })
     } finally {
       setBusy(false)
     }
   }
   const save = () => {
     const o = draft()
-    const saved = `Profile saved for ${name}: ${describeOverrides(hasOverrides(o) ? o : null)}`
+    const saved = `Perfil de ${name} guardado. ${describeOverrides(hasOverrides(o) ? o : null)}`
     return run(() => saveGameProfile(game.app, mode, o), autoProfiles ? saved : `${saved} — ${AUTO_PROFILES_OFF_SAVED}`)
   }
-  const remove = () => run(() => removeGameProfile(game.app), `Profile removed for ${name} — the mode decides again`)
+  const remove = () => run(() => removeGameProfile(game.app), `Perfil de ${name} eliminado. El juego vuelve a usar los ajustes del modo.`)
 
   const toggleTdp = () => {
     // Opening the TDP row starts from the mode's own preset: the number the game runs at today.
@@ -207,59 +208,61 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
     <section className="card game-sheet" data-testid="game-sheet" ref={ref} aria-labelledby={titleId}>
       <div className="game-sheet-head">
         <div className="game-sheet-heading">
-          <span className="eyebrow">Game profile</span>
-          <h2 className="card-title game-sheet-title" id={titleId} data-testid="game-sheet-title">{name}</h2>
+          <div className="secondary-icon"><CrystalIcon name="games" size={24} /></div>
+          <div className="secondary-heading-body">
+            <h2 className="card-title game-sheet-title" id={titleId} data-testid="game-sheet-title">{name}</h2>
+          </div>
         </div>
         <button type="button" className="btn btn-ghost game-sheet-close" data-testid="game-sheet-close"
-                aria-label="Close the profile editor" onClick={onClose}>
+                aria-label="Cerrar el editor de perfil" onClick={onClose}>
           <Icon name="close" size={18} />
         </button>
       </div>
 
       {governing && governing.id !== own?.id && (
         <p className="muted" data-testid="game-sheet-inherited">
-          Right now the <code>{governing.match}</code> rule decides this game ({PRESET_LABEL[governing.mode] ?? governing.mode}).
-          Saving gives {name} a rule of its own, placed above it.
+          La regla <code>{governing.match}</code> aplica el modo {PRESET_LABEL[governing.mode] ?? governing.mode}.
+          Al guardar, la regla nueva de {name} tendrá prioridad.
         </p>
       )}
       {own && !own.enabled && (
-        <p className="muted" data-testid="game-sheet-disabled">This game's rule is switched off; saving turns it back on.</p>
+        <p className="muted" data-testid="game-sheet-disabled">Al guardar, se reactivará la regla de este juego.</p>
       )}
 
       <div className="sheet-field">
-        <span className="sheet-label">Mode</span>
-        <Segmented label="Mode for this game" testid="game-mode" value={mode} onChange={setMode}
+        <span className="sheet-label">Modo</span>
+        <Segmented label="Modo para este juego" testid="game-mode" value={mode} onChange={setMode}
           options={modes.map((m) => ({ id: m, label: PRESET_LABEL[m] ?? m, testid: `game-mode-${m}` }))} />
       </div>
 
       <div className="sheet-field">
-        <Toggle on={tdpOn} onClick={toggleTdp} label="Set TDP for this game" testid="game-tdp-toggle" />
+        <Toggle on={tdpOn} onClick={toggleTdp} label="Fijar el TDP de este juego" testid="game-tdp-toggle" />
         {tdpOn && (
           <div className="tdp-row">
             <input type="range" min={MIN_W} max={MAX_W} step={1} value={tdp} data-testid="game-tdp-slider"
-              aria-label="TDP for this game in watts" aria-valuetext={`${tdp} W`}
+              aria-label="TDP de este juego en vatios" aria-valuetext={`${tdp} W`}
               onChange={(e) => setTdp(clampW(Number(e.target.value)))} />
-            <Stepper label="TDP for this game" value={tdp} unit="W" min={MIN_W} max={MAX_W} onChange={setTdp}
+            <Stepper label="TDP de este juego" value={tdp} unit="W" min={MIN_W} max={MAX_W} onChange={setTdp}
               testid="game-tdp" decTestid="game-tdp-dec" incTestid="game-tdp-inc" />
           </div>
         )}
       </div>
 
       <div className="sheet-field">
-        <span className="sheet-label">Frame cap</span>
-        <Segmented label="Frame cap for this game" testid="game-cap" value={cap} onChange={setCap}
+        <span className="sheet-label">Límite de FPS</span>
+        <Segmented label="Límite de FPS de este juego" testid="game-cap" value={cap} onChange={setCap}
           options={[
-            ...capOptions.map((c) => ({ id: c, label: c === '0' ? 'Off' : c, testid: `game-cap-${c}` })),
-            { id: DEFAULT, label: 'Mode default', testid: 'game-cap-default' },
+            ...capOptions.map((c) => ({ id: c, label: c === '0' ? 'Sin límite' : c, testid: `game-cap-${c}` })),
+            { id: DEFAULT, label: 'Según el modo', testid: 'game-cap-default' },
           ]} />
       </div>
 
       <div className="sheet-field">
-        <span className="sheet-label">Fan</span>
-        <Segmented label="Fan for this game" testid="game-fan" value={fan} onChange={setFan}
+        <span className="sheet-label">Ventilador</span>
+        <Segmented label="Ventilador para este juego" testid="game-fan" value={fan} onChange={setFan}
           options={[
-            ...FANS.map((f) => ({ id: f, label: f, testid: `game-fan-${f}` })),
-            { id: DEFAULT, label: 'Mode default', testid: 'game-fan-default' },
+            ...FANS.map((f) => ({ id: f, label: FAN_LABEL[f] ?? f, testid: `game-fan-${f}` })),
+            { id: DEFAULT, label: 'Según el modo', testid: 'game-fan-default' },
           ]} />
       </div>
 
@@ -269,41 +272,39 @@ export function GameProfileSheet({ game, rules, modes, presets, autoProfiles = t
           <Toggle on={antiLag} onClick={pickAntiLag} label="Anti-Lag" testid="game-antilag" />
           <Toggle on={chill} onClick={pickChill} label="Chill" testid="game-chill" />
         </div>
-        <p className="muted">Off leaves it to the mode. AMD refuses the two together, so one turns the other off.</p>
+        <p className="muted">Al activar Anti-Lag se desactiva Chill y viceversa. Con ambos apagados, se usan los ajustes del modo.</p>
       </div>
 
       <div className="sheet-field">
-        <span className="sheet-label">Image</span>
+        <span className="sheet-label">Imagen</span>
         <Toggle on={rsr} onClick={() => setRsr(!rsr)} label="Radeon Super Resolution" testid="game-rsr" />
         {rsr && <SharpnessRow name="RSR" testid="game-rsr-sharpness" value={rsrSharp} onChange={setRsrSharp} />}
-        <Toggle on={ris} onClick={() => setRis(!ris)} label="Image Sharpening" testid="game-ris" />
-        {ris && <SharpnessRow name="Image Sharpening" testid="game-ris-sharpness" value={risSharp} onChange={setRisSharp} />}
+        <Toggle on={ris} onClick={() => setRis(!ris)} label="Nitidez de imagen" testid="game-ris" />
+        {ris && <SharpnessRow name="Nitidez de imagen" testid="game-ris-sharpness" value={risSharp} onChange={setRisSharp} />}
         <p className="muted">
-          RSR renders below the screen's resolution and upscales — the most frames inside the 22 W limit; set the
-          game to a lower fullscreen resolution for it to act. Turns Radeon Boost off. Off leaves the driver's own
-          setting; what a game changes is put back when you leave it.
+          RSR escala los juegos a pantalla completa que usan una resolución inferior a la del panel y desactiva Radeon Boost.
+          Al salir del juego, la GPU recupera sus ajustes anteriores.
         </p>
       </div>
 
       <div className="sheet-field" data-testid="game-freeze">
-        <Toggle on={freezeOn} onClick={() => setFreezeOn(!freezeOn)} label="Freeze background apps while playing" testid="game-freeze-toggle" />
+        <Toggle on={freezeOn} onClick={() => setFreezeOn(!freezeOn)} label="Suspender aplicaciones en segundo plano al jugar" testid="game-freeze-toggle" />
         {freezeOn && <FreezeList candidates={candidates} error={candidatesError} chosen={freeze}
           onToggle={(n) => setFreeze(freeze.includes(n) ? freeze.filter((x) => x !== n) : [...freeze, n])} />}
       </div>
 
       {autoProfiles ? (
         <p className="muted game-sheet-note">
-          Applies automatically while {name} is in front and the mode is {PRESET_LABEL[mode] ?? mode}, and comes
-          off when you leave it.
+          Se aplica mientras {name} está en primer plano con el modo {PRESET_LABEL[mode] ?? mode}.
         </p>
       ) : (
-        <Unavailable testid="game-auto-off" reason={`Saved profiles are kept, but ${AUTO_PROFILES_OFF}: ${name} will run on its mode alone.`} />
+        <Unavailable testid="game-auto-off" reason={`Mientras ${AUTO_PROFILES_OFF}, ${name} usará los ajustes de su modo.`} />
       )}
 
       <div className="row game-sheet-actions">
-        <Button variant="accent" testid="game-save" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</Button>
+        <Button variant="accent" testid="game-save" onClick={save} disabled={busy}>{busy ? 'Guardando…' : 'Guardar perfil'}</Button>
         {hasOverrides(stored) && (
-          <Button variant="danger" testid="game-remove" onClick={remove} disabled={busy}>Remove profile</Button>
+          <Button variant="danger" testid="game-remove" onClick={remove} disabled={busy}>Eliminar perfil</Button>
         )}
       </div>
 

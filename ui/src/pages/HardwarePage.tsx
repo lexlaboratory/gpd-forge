@@ -11,22 +11,26 @@
 //
 // The rule this page enforces: a control that cannot reach the hardware must say so next to itself,
 // and say what would change that.
+import { DiagnosticDetails, SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useState } from 'react'
 import type { DaemonHealth, FanInfo, LedInfo, ChargeLimitInfo, UndervoltInfo, KeyboardBacklightInfo, TabletModeInfo } from '../types'
 import { getHealth, getFanInfo, getLed, getChargeLimit, getUndervolt, getKeyboardBacklight, getTabletMode } from '../api'
-import { Frame, Badge } from '../components'
+import { Badge } from '../components'
 import { LedCard, ChargeLimitRow, UndervoltRow } from './hardware'
 import { TriggerDiagnostics } from './TriggerDiagnostics'
 
 /** One capability, its live state, and the reason it is blocked — straight from the daemon. */
-function Capability({ name, blocked, reason, testid }: {
-  name: string; blocked: boolean; reason: string | null; testid?: string
+function Capability({ name, blocked, reason, detail, testid }: {
+  name: string; blocked: boolean | null; reason: string | null; detail?: string; testid?: string
 }) {
   return (
     <li className="rule cap-row" data-testid={testid}>
       <span className="rule-app">{name}</span>
-      <Badge tone={blocked ? 'warn' : 'ok'}>{blocked ? 'blocked' : 'available'}</Badge>
-      <span className="cap-reason">{reason ?? 'Checking…'}</span>
+      <Badge tone={blocked == null ? 'muted' : blocked ? 'warn' : 'ok'}>{blocked == null ? 'Sin lectura' : blocked ? 'Bloqueado' : 'Disponible'}</Badge>
+      <div className="cap-reason">
+        {reason ?? 'Esperando respuesta del servicio.'}
+        {detail && <DiagnosticDetails message={detail} />}
+      </div>
     </li>
   )
 }
@@ -51,75 +55,73 @@ function CapabilityReport() {
   }, [])
 
   return (
-    <Frame
-      title="Capability report"
-      hint={health ? `daemon ${health.version} · ${health.model}` : 'querying daemon…'}
+    <SecondaryFrame icon="hardware"
+      title="Capacidades del equipo"
+      hint={health ? `Servicio ${health.version} · ${health.model}` : 'Consultando el servicio…'}
       testid="capability-report"
     >
       <p className="muted">
-        Measured from this daemon, on this board — not a feature list. Anything marked
-        <Badge tone="warn"> blocked</Badge> stores your setting but never reaches the hardware.
+        El servicio consulta las capacidades de este equipo. En los controles bloqueados se guardan las preferencias para cuando estén disponibles.
       </p>
       <ul className="rules">
-        <Capability name="Fan control (PWM)" testid="cap-fan"
-          blocked={fan ? !fan.controllable : true}
+        <Capability name="Control del ventilador (PWM)" testid="cap-fan"
+          blocked={fan ? !fan.controllable : null}
           reason={fan
             ? (fan.controllable
-              ? 'EC write path open — curves and manual duty are live.'
-              : 'Needs GPDFORGE_ENABLE_HARDWARE=1 and GPDFORGE_ENABLE_FAN_CONTROL=1, plus a board this build has a verified register map for.')
+              ? 'El controlador integrado admite curvas y velocidad manual.'
+              : 'El servicio no dispone de control de ventilación en este equipo.')
             : null} />
         <Capability name="LED / RGB" testid="cap-led"
-          blocked={led ? !led.controllable : true} reason={led?.advisory ?? null} />
-        <Capability name="Battery charge limit" testid="cap-charge"
-          blocked={charge ? !charge.available : true} reason={charge?.advisory ?? null} />
-        <Capability name="Undervolt / Curve Optimizer" testid="cap-undervolt"
-          blocked={uv ? !uv.applied : true} reason={uv?.advisory ?? null} />
-        <Capability name="Keyboard backlight" testid="cap-keyboard"
-          blocked={kb ? !kb.controllable : true} reason={kb?.advisory ?? null} />
-        {/* Tablet mode is the one entry here that CAN be written — it is a registry value, not an
+          blocked={led ? !led.controllable : null}
+          reason={led ? led.controllable ? 'Control de iluminación disponible.' : 'El servicio guarda el modo y el color como preferencias.' : null}
+          detail={led?.advisory} />
+        <Capability name="Límite de carga de batería" testid="cap-charge"
+          blocked={charge ? !charge.available : null}
+          reason={charge ? charge.available ? 'El servicio informa el límite de carga.' : 'El servicio guarda el límite como preferencia.' : null}
+          detail={charge?.advisory} />
+        <Capability name="Reducción de voltaje / Curve Optimizer" testid="cap-undervolt"
+          blocked={uv ? !uv.applied : null}
+          reason={uv ? uv.applied ? 'El servicio informa un ajuste aplicado.' : 'El servicio guarda los valores como preferencias.' : null}
+          detail={uv?.advisory} />
+        <Capability name="Iluminación del teclado" testid="cap-keyboard"
+          blocked={kb ? !kb.controllable : null}
+          reason={kb ? kb.controllable ? 'Control del teclado disponible.' : 'Usa el atajo Fn del equipo para cambiar la iluminación.' : null}
+          detail={kb?.advisory} />
+        {/* Modo tableta is the one entry here that CAN be written — it is a registry value, not an
             EC register — so it is never "blocked".
             Note it is judged on `convertible`, NOT on `applied`: on a GET the daemon always returns
             applied:false, because that field means "this request performed a write", not "writes are
             possible". Reading it as a capability flag reported the one working item as broken. */}
-        <Capability name="Tablet mode" testid="cap-tablet"
-          blocked={false}
-          reason={tablet?.advisory ?? null} />
+        <Capability name="Modo tableta" testid="cap-tablet"
+          blocked={tablet ? false : null}
+          reason={tablet ? 'Windows controla el modo tableta mediante la configuración del equipo.' : null}
+          detail={tablet?.advisory} />
       </ul>
-    </Frame>
+    </SecondaryFrame>
   )
 }
 
 /** The two features that have no daemon endpoint at all — not gated, simply not built. */
 function NotBuiltYet() {
   return (
-    <Frame title="Not built yet" hint="no daemon endpoint" testid="not-built">
-      <p className="muted">
-        These have no implementation behind them at all — not a closed gate, just work that has not
-        been done. They are listed so the roadmap is visible instead of being faked with dead
-        controls.
-      </p>
+    <SecondaryFrame icon="profiles" title="Funciones pendientes" testid="not-built">
       <ul className="rules">
         <li className="rule cap-row" data-testid="cap-controller">
-          <span className="rule-app">Controller remap (L4/R4, gyro, deadzones)</span>
-          <Badge tone="muted">not built</Badge>
+          <span className="rule-app">Asignación de controles (L4/R4, giroscopio y zonas muertas)</span>
+          <Badge tone="muted">Pendiente</Badge>
           <span className="cap-reason">
-            Needs ViGEmBus + HidHide and a verified 1024-byte config write. The safe writer exists in
-            the daemon (core/Hid/SafeConfigWriter.cs) but is not wired to any route, and this unit's
-            firmware rejects the HID config path that pyWinControls uses. Today the only working
-            remap is the external scripts/gpd-winctl.ps1.
+            La asignación funciona mediante el script externo scripts/gpd-winctl.ps1. Para integrarla se requieren ViGEmBus, HidHide y una escritura HID verificada de 1024 bytes.
           </span>
         </li>
         <li className="rule cap-row" data-testid="cap-osd">
-          <span className="rule-app">On-screen display (in-game overlay)</span>
-          <Badge tone="muted">not built</Badge>
+          <span className="rule-app">Indicadores superpuestos dentro del juego</span>
+          <Badge tone="muted">Pendiente</Badge>
           <span className="cap-reason">
-            Needs RTSS single-owner arbitration so it never fights MSI Afterburner or GPD Tool.
-            Frame data is already available — FPS and 1% low come from PresentMon — so this is
-            presentation work, not measurement work.
+            PresentMon ya mide los FPS y el 1 % bajo. Para mostrar esos datos dentro del juego falta coordinar el acceso a RTSS.
           </span>
         </li>
       </ul>
-    </Frame>
+    </SecondaryFrame>
   )
 }
 
@@ -130,12 +132,11 @@ export function HardwarePage() {
       <CapabilityReport />
       <NotBuiltYet />
 
-      <Frame title="Stored but not applied" hint="round-trips through the daemon" testid="advisory-controls">
+      <SecondaryFrame icon="settings" title="Preferencias de hardware" testid="advisory-controls">
         <p className="muted">
-          These still work as settings: the daemon validates and remembers them, and will apply them
-          the day a write path exists. Changing one now does nothing to the hardware.
+          El servicio valida y guarda los cambios. La disponibilidad de cada ajuste aparece en su tarjeta.
         </p>
-      </Frame>
+      </SecondaryFrame>
       <LedCard />
       <ChargeLimitRow />
       <UndervoltRow />

@@ -10,39 +10,40 @@ export function JobsPanel() {
   const [cmd, setCmd] = useState('infer batch')
   const [requireAC, setRequireAC] = useState(true)
 
+  const [error, setError] = useState(false)
   const refresh = () => getJobs().then(setJobs).catch(() => {})
   useEffect(() => { refresh() }, [])
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!cmd.trim()) return
-    await createJob(cmd.trim(), { requireAC }).catch(() => {})
+    setError(false)
+    try { await createJob(cmd.trim(), { requireAC }) } catch { setError(true); return }
     await refresh()
   }
 
   return (
-    <section className="panel" data-testid="jobs-panel" aria-label="Local-AI job queue">
-      <h2 className="section-title">Agents / AI — job queue</h2>
+    <section className="panel" data-testid="jobs-panel" aria-label="Tareas de IA local">
+      <h2 className="section-title">Cola de tareas</h2>
       <p className="panel-note">
-        Queue an inference/batch. The daemon runs it only while its constraints hold (AC, temp, time window),
-        so a long run won't fight Modern Standby or drain the battery. External agents use the same
-        <code> POST /jobs</code> endpoint.
+        El servicio respeta los requisitos de alimentación, temperatura y horario de cada tarea.
       </p>
 
       <form className="job-form" onSubmit={onSubmit}>
         <input
-          className="job-input" data-testid="job-cmd" aria-label="Job command"
-          value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder="command"
+          className="job-input" data-testid="job-cmd" aria-label="Comando de la tarea"
+          value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder="Comando"
         />
         <label className="job-check">
           <input type="checkbox" data-testid="job-requireac" checked={requireAC} onChange={(e) => setRequireAC(e.target.checked)} />
-          require AC
+          Requiere cargador
         </label>
-        <Button type="submit" variant="accent" testid="job-submit">Queue</Button>
+        <Button type="submit" variant="accent" testid="job-submit">Añadir</Button>
       </form>
 
+      {error && <p role="alert">No se pudo añadir la tarea.</p>}
       <ul className="job-list" data-testid="job-list">
-        {jobs.length === 0 && <li className="job-empty">No jobs queued.</li>}
+        {jobs.length === 0 && <li className="job-empty">Sin tareas pendientes.</li>}
         {jobs.map((j) => (
           <li key={j.id} className="job-row" data-testid="job-row">
             <span className="job-id">{j.id}</span>

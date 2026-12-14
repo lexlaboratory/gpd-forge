@@ -1,3 +1,5 @@
+import { CrystalIcon } from './components/CrystalIcon'
+import { MODES } from './pages/shared'
 // GPD Forge — Quick Access Menu (the "Home button" overlay). GPL-3.0-or-later.
 //
 // A compact, gamepad-first panel meant to live in a borderless always-on-top window
@@ -10,7 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ModeId, Telemetry, BatteryBudget, FramesResponse } from './types'
 import {
   getTelemetry, getFrames, getMode, setMode, setTdp, getTdp, getProfiles, getFan, setFan,
-  getBrightness, setBrightness, getAutoFps, setAutoFps, getBudget, restoreStandby, getGpu, setFrameCap,
+  getBrightness, setBrightness, getBudget, restoreStandby, getGpu, setFrameCap,
   getAppRules, getSessions, getGpuDesired,
 } from './api'
 import { Segmented, Stepper } from './components'
@@ -32,27 +34,11 @@ import { Icon } from './components/Icon'
 import { FramePacingGraph } from './FramePacingGraph'
 import { OverlayAdvice } from './AdvisorCard'
 
-const QMODES: { id: ModeId; label: string }[] = [
-  { id: 'gaming', label: 'Gaming' },
-  // The mode most worth having HERE: it is chosen mid-session, away from a desk, at the moment
-  // someone notices the battery — which is exactly the situation the overlay exists for.
-  { id: 'gaming-battery', label: 'Gaming (batt)' },
-  { id: 'ai', label: 'AI' },
-  { id: 'windows', label: 'Windows' },
-  { id: 'battery', label: 'Battery' },
-  { id: 'standby', label: 'Standby' },
-]
+const QMODES = MODES
 const FAN_MODES = ['Auto', 'Quiet', 'Balanced', 'Aggressive']
-// Two different things, and the overlay used to show only the first under the second's name.
-//   FPS_TARGETS -> auto-FPS: steers TDP to REACH this rate. Does not stop the GPU exceeding it.
-//   CAP_OPTIONS -> FRTC: the driver refusing to EXCEED this rate. An actual cap.
-// Labelling auto-FPS as "FPS cap" promised a ceiling and delivered a goal — the exact class of
-// mislabelled control this project has spent releases removing.
-const FPS_TARGETS = [{ label: 'Off', v: 0 }, { label: '30', v: 30 }, { label: '60', v: 60 }, { label: '90', v: 90 }, { label: '120', v: 120 }]
-const CAP_TARGETS = [{ label: 'Off', v: 0 }, { label: '30', v: 30 }, { label: '45', v: 45 }, { label: '60', v: 60 }, { label: '90', v: 90 }]
+const CAP_TARGETS = [{ label: 'Sin límite', v: 0 }, { label: '30', v: 30 }, { label: '45', v: 45 }, { label: '60', v: 60 }, { label: '90', v: 90 }]
 
-const FAN_OPTIONS = FAN_MODES.map((f) => ({ id: f, label: f, testid: `qam-fan-${f}` }))
-const FPS_OPTIONS = FPS_TARGETS.map((t) => ({ id: String(t.v), label: t.label, testid: `qam-fps-${t.v}` }))
+const FAN_OPTIONS = FAN_MODES.map((f) => ({ id: f, label: f === 'Auto' ? 'BIOS' : ({ Quiet: 'Silencioso', Balanced: 'Equilibrado', Aggressive: 'Intenso' } as Record<string, string>)[f], testid: `qam-fan-${f}` }))
 const CAP_OPTIONS = CAP_TARGETS.map((t) => ({ id: String(t.v), label: t.label, testid: `qam-cap-${t.v}` }))
 
 /** Close the overlay: hide the native window if we're in Tauri, else close the browser app-window. */
@@ -70,11 +56,11 @@ const readCap = () =>
 
 function fmtBudget(b: BatteryBudget | null): string {
   if (!b) return '—'
-  if (b.minutesRemaining == null) return `On AC · ${b.remainingWh.toFixed(0)} Wh`
+  if (b.minutesRemaining == null) return `Conectado · ${b.remainingWh.toFixed(0)} Wh`
   // On battery, the game's own recorded drain (F6) beats the live rate, which swings with every menu
   // and loading screen; without enough battery play of this game, the live rate is all there is.
   const g = b.game?.minutes
-  if (g != null) return `~${Math.floor(g / 60)} h ${g % 60} m in this game`
+  if (g != null) return `~${Math.floor(g / 60)} h ${g % 60} m en este juego`
   const h = Math.floor(b.minutesRemaining / 60), m = b.minutesRemaining % 60
   return `~${h}h ${String(m).padStart(2, '0')}m @ ${b.dischargeW.toFixed(0)} W`
 }
@@ -96,7 +82,7 @@ export function OverlayApp() {
   const [lastOkMs, setLastOkMs] = useState<number | null>(null)
   const [nowMs, setNowMs] = useState(0)
   const [mode, setModeS] = useState<ModeId>('windows')
-  const [presets, setPresets] = useState<Record<string, { stapmW: number }>>({})
+  const [, setPresets] = useState<Record<string, { stapmW: number }>>({})
   // Null until the daemon says what is in force, shown as '--' with the stepper disabled — as on the
   // Dashboard. It was a hardcoded 20 that flashed before every seed and stayed on screen, looking like
   // the value in force, whenever the seed failed (audit round 3, 2026-09-24).
@@ -106,6 +92,7 @@ export function OverlayApp() {
   // follows telemetry (tdpVerifiedNow), so a limit the 30 s reassert could not hold stops saying
   // "verified" — it used to change only when this window wrote.
   const [seedVerified, setSeedVerified] = useState<boolean | null>(null)
+  const [tdpStatus, setTdpStatus] = useState<'pending' | 'stale' | 'power-source' | null>('pending')
   const [tdpWrite, setTdpWrite] = useState<TdpWrite | null>(null)
   const [seedRound, setSeedRound] = useState(0)
   // The user has pressed the stepper: a late seed from GET /tdp must not move it back.
@@ -115,7 +102,6 @@ export function OverlayApp() {
   // Null until GET /fan answers. It was a hardcoded 'Auto' that a failed read left on screen — and the
   // save button captured it as the game's fan (F1 audit round 1).
   const [fan, setFanS] = useState<string | null>(null)
-  const [fpsTarget, setFpsTarget] = useState(0)
   // Null while unknown. The cap row stays hidden until the daemon says the GPU can do it — a control
   // that cannot work is worse than an absent one.
   const [frameCap, setFrameCapS] = useState<number | null>(null)
@@ -141,7 +127,6 @@ export function OverlayApp() {
     }
     tick(); const id = setInterval(tick, 1000)
     getBrightness().then((b) => alive && b != null && setBright(b)).catch(() => {})
-    getAutoFps().then((a) => alive && setFpsTarget(a.enabled ? a.targetFps : 0)).catch(() => {})
     const bt = () => getBudget().then((b) => alive && setBudget(b)).catch(() => {})
     bt(); const bid = setInterval(bt, 5000)
     const fg = async () => {
@@ -194,12 +179,15 @@ export function OverlayApp() {
       const presetsNow = p.status === 'fulfilled' ? p.value : {}
       if (p.status === 'fulfilled') setPresets(presetsNow)
       const info = t.status === 'fulfilled' ? t.value : null
-      if (info) setSeedVerified(info.verified)
-      const seed = tdpInForce(info) ?? (m.status === 'fulfilled' ? presetsNow[m.value]?.stapmW : undefined)
+      setTdpStatus(!info || info.writing || tdpInForce(info) == null ? 'pending' : info.stale ? 'stale' : info.owner === 'power-source' ? 'power-source' : null)
+      setSeedVerified(info && !info.stale && !info.writing ? info.verified : null)
+      const seed = tdpInForce(info) ?? info?.intentStapmW
       if (seed == null) {
         retry = setTimeout(() => setSeedRound((r) => r + 1), TDP_SEED_RETRY_MS)
         return
       }
+      if (info?.writing || info?.stale || tdpInForce(info) == null)
+        retry = setTimeout(() => setSeedRound((r) => r + 1), TDP_SEED_RETRY_MS)
       tdpApplied.current = seed
       if (!tdpTouched.current) setTdp_(seed)
     })
@@ -219,29 +207,31 @@ export function OverlayApp() {
       // Said, and undone: a failed switch used to be swallowed, then the stepper showed the new mode's
       // preset and recorded it as applied — a value a later refused write rolled back to (audit round 3).
       setModeS(previous)
-      toast.push({ kind: 'error', message: `Mode was not changed — ${e instanceof Error ? e.message : String(e)}` })
+      toast.push({ kind: 'error', message: `No se cambió el perfil — ${e instanceof Error ? e.message : String(e)}` })
       return
     }
     // A mode change ends the manual override, so the preset is what is now in force.
-    if (presets[m]) { setTdp_(presets[m].stapmW); tdpApplied.current = presets[m].stapmW }
-    else { tdpTouched.current = false; setSeedRound((r) => r + 1) }   // no preset known: ask the daemon
+    tdpTouched.current = false
+    setTdp_(null); setSeedVerified(null); setTdpStatus('pending'); setSeedRound((r) => r + 1)   // no preset known: ask the daemon
     setTdpWrite(null)
-    toast.push({ kind: 'info', message: `Mode: ${QMODES.find((x) => x.id === m)?.label ?? m}` })
+    toast.push({ kind: 'info', message: `Perfil: ${QMODES.find((x) => x.id === m)?.label ?? m}` })
   }
   const applyTdp = async (next: number) => {
     tdpTouched.current = true
     setTdp_(next)
+    setTdpStatus('pending')
     try {
       const r = await setTdp(next)
       // What the firmware holds, when it could be read back; else the request stands. `observed` is
       // null on an unreadable readback, and writing that into the stepper blanked it.
       const held = r.observed ?? next
-      setTdp_(held); tdpApplied.current = held; setTdpWrite({ verified: r.verified, atMs: Date.now() })
+      setTdp_(held); tdpApplied.current = held; setTdpWrite({ verified: r.verified, atMs: Date.now() }); setTdpStatus(null)
     } catch (e) {
       // Said, not swallowed: a refused value (400 bad_tdp) or an unreachable daemon left the stepper
       // on a number that was never applied.
-      toast.push({ kind: 'error', message: `TDP ${next} W was not applied — ${e instanceof Error ? e.message : String(e)}` })
+      toast.push({ kind: 'error', message: `No se aplicó TDP ${next} W — ${e instanceof Error ? e.message : String(e)}` })
       if (tdpApplied.current != null) setTdp_(tdpApplied.current)
+      setTdpStatus('stale')
     }
   }
   const pickFan = async (f: string) => {
@@ -253,10 +243,9 @@ export function OverlayApp() {
       // Said, and undone, as pickMode and applyTdp do: a swallowed failure left the row on a mode the
       // fan never took — and "save as profile" then captured it.
       setFanS(previous)
-      toast.push({ kind: 'error', message: `Fan was not changed — ${e instanceof Error ? e.message : String(e)}` })
+      toast.push({ kind: 'error', message: `No se cambió el ventilador — ${e instanceof Error ? e.message : String(e)}` })
     }
   }
-  const pickFps = async (v: number) => { setFpsTarget(v); try { await setAutoFps(v || 60, v > 0) } catch { /* ignore */ } }
   const pickCap = async (v: number) => {
     const previous = frameCap
     setFrameCapS(v || null)
@@ -290,7 +279,7 @@ export function OverlayApp() {
       const [info, tdpNow, fanNow, modeNow, capNow] = await Promise.all([getAppRules(), getTdp(), getFan(), getMode(), readCap()])
       setModeS(modeNow)   // the tiles follow too: the mode may have been changed from the main window
       const stapmW = tdpNow.intentStapmW ?? tdpNow.manualStapmW
-      if (stapmW == null) throw new Error('the TDP you have in force is not known yet — try again in a moment')
+      if (stapmW == null) throw new Error('Aún no se conoce el TDP deseado; inténtalo de nuevo en un momento')
       const own = exactRule(info.rules, game)
       // An existing rule keeps its mode; a new one takes the rule that claims the game today, else the
       // mode in force if a rule may select it, else gaming.
@@ -304,15 +293,15 @@ export function OverlayApp() {
       await saveGameProfile(game, ruleMode, overrides)
       // Still saved with auto-profiles off — the rules are the user's data — but never as if it applies
       // (F1 audit round 4): no focus worker runs, so nothing puts it on.
-      const saved = `Saved as the ${displayName(game)} profile: ${describeOverrides(overrides)}`
+      const saved = `Guardado como perfil de ${displayName(game)}: ${describeOverrides(overrides)}`
       toast.push({ kind: 'success', message: info.autoProfiles === false ? `${saved} — ${AUTO_PROFILES_OFF_SAVED}` : saved })
     } catch (e) {
-      toast.push({ kind: 'error', message: `Profile not saved — ${e instanceof Error ? e.message : String(e)}` })
+      toast.push({ kind: 'error', message: `No se guardó el perfil — ${e instanceof Error ? e.message : String(e)}` })
     } finally {
       setSavingProfile(false)
     }
   }
-  const doRestore = async () => { try { await restoreStandby(); toast.push({ kind: 'success', message: 'Standby state restored' }) } catch { /* ignore */ } }
+  const doRestore = async () => { try { await restoreStandby(); toast.push({ kind: 'success', message: 'Estado de reposo restaurado' }) } catch { /* ignore */ } }
   const openFull = useCallback(() => { window.location.assign('/') }, [])
   // The daemon answers GET /telemetry from its sampler's cache, so a sampler whose hardware read hangs
   // keeps serving the same numbers with a normal 200. Its age is what says so.
@@ -322,34 +311,34 @@ export function OverlayApp() {
   const staleS = offline ? null : staleSeconds(tele)
   // Answering, but the hardware has never been read (audit round 3): not stale, and not live either.
   const noReading = !offline && unsampled(tele)
-  const verified = tele ? tdpVerifiedNow(tele, tdpWrite) : (tdpWrite?.verified ?? seedVerified)
+  const verified = !offline && !noReading && staleS == null && !tdpStatus && (tele ? tdpVerifiedNow(tele, tdpWrite) : (tdpWrite?.verified ?? seedVerified))
 
   return (
-    <div className="qam" ref={rootRef} data-testid="qam">
+    <div className="qam" lang="es" ref={rootRef} data-testid="qam">
       <header className="qam-head">
         <div className="qam-brand">
           <img className="qam-logo" src="/logo.svg" alt="" aria-hidden width={20} height={20} />
           <span>GPD Forge</span>
           {offline && (
             <span className="qam-stale" data-testid="qam-offline" role="status"
-                  aria-label={`Daemon not answering — last reading ${offlineS} s ago`}>
-              Offline · {offlineS} s ago
+                  aria-label={`Sin respuesta del servicio; última lectura hace ${offlineS} s`}>
+              Sin conexión · hace {offlineS} s
             </span>
           )}
           {staleS != null && (
             <span className="qam-stale" data-testid="qam-stale" role="status"
-                  aria-label={`Telemetry stalled — last reading ${staleS} s ago`}>
-              Stalled · {staleS} s ago
+                  aria-label={`Telemetría detenida; última lectura hace ${staleS} s`}>
+              Detenida · hace {staleS} s
             </span>
           )}
           {noReading && (
             <span className="qam-stale" data-testid="qam-unsampled" role="status"
-                  aria-label="No telemetry yet — the daemon has not read the hardware">
-              No reading yet
+                  aria-label="Aún no hay telemetría; el servicio no ha leído el equipo">
+              Sin lectura
             </span>
           )}
           <span className={`qam-dot ${tele && !offline && staleS == null && !noReading ? 'on' : ''}`}
-                title={offline ? 'offline' : noReading ? 'no reading yet' : staleS == null ? 'live' : 'stalled'} />
+                title={offline ? 'sin conexión' : noReading ? 'sin lectura' : staleS == null ? 'en vivo' : 'detenida'} />
         </div>
         {activeProfile?.active && (() => {
           const { lead, detail } = noticeParts(activeProfile)
@@ -384,18 +373,18 @@ export function OverlayApp() {
       <FramePacingGraph frames={frames} />
       <OverlayAdvice />
 
-      <div className="qam-modes" role="group" aria-label="Mode">
+      <div className="qam-modes" role="group" aria-label="Perfil">
         {QMODES.map((m) => (
           <button key={m.id} className={`qam-mode ${mode === m.id ? 'on' : ''}`} data-testid={`qam-mode-${m.id}`}
             onClick={() => pickMode(m.id)} title={m.label} aria-pressed={mode === m.id}>
-            <span className="qam-mode-i"><Icon name={m.id} size={22} /></span>
+            <span className="qam-mode-i"><CrystalIcon name={({ battery: 'leaf', windows: 'balance', gaming: 'rocket', 'gaming-battery': 'console', ai: 'cpu', standby: 'moon' })[m.id]} size={24} /></span>
             <span className="qam-mode-k">{m.label}</span>
           </button>
         ))}
       </div>
 
       <div className="qam-line">
-        <span className="qam-label">TDP {verified === true && <em className="qam-ok" data-testid="qam-verified">verified</em>}</span>
+        <span className="qam-label">TDP {verified === true && <em className="qam-ok" data-testid="qam-verified">verificado</em>} {offline ? '· sin conexión' : tdpStatus === 'pending' ? '· pendiente' : tdpStatus === 'stale' ? '· lectura antigua' : tdpStatus === 'power-source' ? '· por energía' : null}</span>
         <Stepper
           label="TDP" value={tdp} unit="W" min={5} max={40} onChange={applyTdp} disabled={tdp == null}
           testid="qam-tdp" decTestid="qam-tdp-dec" incTestid="qam-tdp-inc"
@@ -403,34 +392,28 @@ export function OverlayApp() {
       </div>
 
       <div className="qam-line stack">
-        <span className="qam-label">Fan</span>
-        <Segmented flavour="qam" label="Fan" options={FAN_OPTIONS} value={fan ?? ''} onChange={pickFan} />
-      </div>
-
-      <div className="qam-line stack">
-        <span className="qam-label">FPS target</span>
-        <Segmented flavour="qam" label="FPS target" options={FPS_OPTIONS} value={String(fpsTarget)}
-          onChange={(id) => pickFps(Number(id))} />
+        <span className="qam-label">Ventilador</span>
+        <Segmented flavour="qam" label="Ventilador" options={FAN_OPTIONS} value={fan ?? ''} onChange={pickFan} />
       </div>
 
       {capSupported && (
         <div className="qam-line stack">
-          <span className="qam-label">FPS cap</span>
-          <Segmented flavour="qam" label="FPS cap" options={CAP_OPTIONS} value={String(frameCap ?? 0)}
+          <span className="qam-label">Límite FPS</span>
+          <Segmented flavour="qam" label="Límite FPS" options={CAP_OPTIONS} value={String(frameCap ?? 0)}
             onChange={(id) => pickCap(Number(id))} />
         </div>
       )}
 
       <div className="qam-line">
-        <span className="qam-label">Brightness</span>
+        <span className="qam-label">Brillo</span>
         <Stepper
-          label="Brightness" value={bright} unit="%" min={0} max={100} step={10} onChange={applyBright}
+          label="Brillo" value={bright} unit="%" min={0} max={100} step={10} onChange={applyBright}
           testid="qam-bright" decTestid="qam-bright-dec" incTestid="qam-bright-inc"
         />
       </div>
 
       <div className="qam-batt" data-testid="qam-budget">
-        <span className="qam-label">Battery</span>
+        <span className="qam-label">Batería</span>
         <span className="qam-batt-v">{fmtBudget(budget)}</span>
       </div>
 
@@ -439,13 +422,13 @@ export function OverlayApp() {
                 disabled={!game || savingProfile || tdp == null || fan == null}>
           <Icon name="save" />
           <span className="qam-action-text">
-            <span>{savingProfile ? 'Saving…' : 'Save as profile for this game'}</span>
-            <span className="qam-action-sub">{game ? displayName(game) : 'No game in front'}</span>
+            <span>{savingProfile ? 'Guardando…' : 'Guardar perfil para este juego'}</span>
+            <span className="qam-action-sub">{game ? displayName(game) : 'No hay juego activo'}</span>
           </span>
         </button>
-        <button className="qam-action" data-testid="qam-restore" onClick={doRestore}><Icon name="restore" />Restore standby</button>
-        <button className="qam-action" data-testid="qam-full" onClick={openFull}><Icon name="expand" />Full UI</button>
-        <button className="qam-action qam-close" data-testid="qam-close" onClick={closeOverlay}><Icon name="close" />Close</button>
+        <button className="qam-action" data-testid="qam-restore" onClick={doRestore}><Icon name="restore" />Restaurar reposo</button>
+        <button className="qam-action" data-testid="qam-full" onClick={openFull}><Icon name="expand" />Interfaz completa</button>
+        <button className="qam-action qam-close" data-testid="qam-close" onClick={closeOverlay}><Icon name="close" />Cerrar</button>
       </footer>
     </div>
   )

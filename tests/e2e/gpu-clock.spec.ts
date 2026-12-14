@@ -17,16 +17,16 @@ test.describe('GPU clock', () => {
   })
 
   test('reads automatic until a clock is fixed', async ({ page }) => {
-    await expect(page.getByTestId('gpu-clock-state')).toContainText('Automatic')
-    await expect(page.getByTestId('gpu-clock')).toContainText('restart')
+    await expect(page.getByTestId('gpu-clock-state')).toContainText('Frecuencia automática')
+    await expect(page.getByTestId('gpu-clock')).toContainText(/reinici/i)
   })
 
   test('fixing a clock reaches the daemon and says it lasts until a restart', async ({ page, request }) => {
     await page.getByTestId('gpu-clock-mhz').fill('1200')
     await page.getByTestId('gpu-clock-apply').click()
 
-    await expect(page.getByTestId('gpu-clock-state')).toContainText('Fixed at 1200 MHz')
-    await expect(page.getByTestId('gpu-clock-state')).toContainText('restart')
+    await expect(page.getByTestId('gpu-clock-state')).toContainText('Frecuencia fija de 1200 MHz')
+    await expect(page.getByTestId('gpu-clock-state')).toContainText(/reinici/i)
     expect((await (await request.get(`${API}/gpu/clock`)).json()).forcedMhz).toBe(1200)
   })
 
@@ -39,7 +39,7 @@ test.describe('GPU clock', () => {
     await page.getByTestId('gpu-clock-apply').click()
 
     await expect(page.getByTestId('gpu-clock-error')).toContainText('simulated')
-    await expect(page.getByTestId('gpu-clock-state')).toContainText('Automatic')
+    await expect(page.getByTestId('gpu-clock-state')).toContainText('Frecuencia automática')
   })
 
   test('without a backend that can do it the control is disabled and says why', async ({ page }) => {

@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — what the panel shows for a sensor it cannot read. GPL-3.0-or-later.
 //
 // Until 2026-09-01 an unreadable sensor arrived as 0, so with the hardware gate closed the app
@@ -63,7 +64,7 @@ test.describe('Unmeasured sensors', () => {
     await unknownPowerRoute(page)
 
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-profiles').click()
+    await openSection(page, 'profiles')
 
     await expect(page.getByTestId('rules-paused')).toContainText('paused')
   })

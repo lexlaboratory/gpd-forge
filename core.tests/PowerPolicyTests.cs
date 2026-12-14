@@ -341,6 +341,17 @@ public sealed class PowerPolicyServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Stopping_the_worker_does_not_reapply_a_steady_mode()
+    {
+        var mode = new ModeState { Active = ModeCatalogue.Battery };
+        using var worker = new PowerPolicyWorker(Service(), mode);
+        await worker.StartAsync(CancellationToken.None);
+        await worker.StopAsync(CancellationToken.None);
+        Assert.Single(_sim.Calls, call => call.StartsWith("/setactive"));
+        Assert.Equal((80, 80), _sim.Schemes[PowercfgSimulator.Active][ProcessorPowerPolicy.PerfEpp]);
+    }
+
+    [Fact]
     public async Task Worker_applies_once_per_mode_change()
     {
         var mode = new ModeState { Active = ModeCatalogue.Gaming };

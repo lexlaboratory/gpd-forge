@@ -2,9 +2,7 @@
 //
 // Lets a user say "switch to Battery mode the instant I unplug, Windows mode the instant I plug
 // back in" without relying on the per-app focus rules. ForgeWorker tracks the AC edge and calls
-// Resolve only on a flip; the config itself lives in a small API-facing singleton (see
-// GpdForge.Api.PowerSourceState in Program.cs) alongside FanState/AutoFpsState — the same shape as
-// the rest of the local API's mutable settings.
+// Resolve only on a flip. GpdForge.Api.PowerSourceState persists and validates the mapping.
 namespace GpdForge.Profiles;
 
 /// <summary>Per-power-source auto-switch settings. A record CLASS (not struct) so `new
@@ -25,13 +23,13 @@ public static class PowerSourceProfiles
     /// are expected to invoke this only when the power source actually changed (see ForgeWorker) —
     /// this function itself doesn't track edges, it just answers "what should the mode be right now".
     /// </summary>
-    public static string? Resolve(bool acConnected, PowerSourceConfig config, string currentMode)
+    public static string? Resolve(bool acConnected, PowerSourceConfig config, string currentMode, bool hasManualOverride = false)
     {
         if (!config.Enabled) return null;
 
         string desired = acConnected ? config.OnAcMode : config.OnBatteryMode;
         if (string.IsNullOrWhiteSpace(desired)) return null;
 
-        return desired == currentMode ? null : desired;
+        return !hasManualOverride && desired == currentMode ? null : desired;
     }
 }

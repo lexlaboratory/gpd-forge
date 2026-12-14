@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — everything fits the small screens it runs on. GPL-3.0-or-later.
 //
 // The app runs on a 6" 1280x800 handheld, in windows as small as 720x600, and the Quick Access
@@ -43,7 +44,7 @@ for (const vp of [{ width: 1280, height: 800 }, { width: 720, height: 600 }]) {
         await page.goto('/')
         await expect(page.getByTestId('page-dashboard')).toBeVisible()
         for (const id of PAGES) {
-          await page.getByTestId(`nav-${id}`).click()
+          await openSection(page, id)
           await expect(page.getByTestId(`page-${id}`)).toBeVisible()
           expect(await noHorizontalScroll(page), `${id} scrolls horizontally`).toBe(true)
           expect(await offscreen(page), `${id} has controls off screen`).toEqual([])

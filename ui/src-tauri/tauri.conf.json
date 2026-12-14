@@ -13,11 +13,13 @@
     "windows": [
       {
         "title": "GPD Forge",
-        "width": 1280,
-        "height": 800,
-        "minWidth": 720,
-        "minHeight": 520,
-        "resizable": true
+        "width": 480,
+        "height": 620,
+        "minWidth": 360,
+        "minHeight": 460,
+        "resizable": true,
+        "transparent": true,
+        "windowEffects": { "effects": ["mica"] }
       }
     ],
     "security": {

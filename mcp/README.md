@@ -35,15 +35,13 @@ claude mcp add gpd-forge -- node C:\Users\Alex\gpd-forge\mcp\server.mjs
 |------|------|--------------|
 | `get_telemetry` | read | CPU/GPU °C, watts, clock, fan RPM, FPS, battery %, discharge, AC, tdpVerified |
 | `get_mode` | read | active power mode |
-| `set_mode` | **write** | switch mode (gaming/ai/windows/battery/standby) → applies TDP + fan; turns Auto off |
-| `set_auto_mode` | **write** | Auto on (the app in focus picks the mode via rules) or off (the mode holds) |
+| `set_mode` | **write** | switch mode (gaming/gaming-battery/ai/windows/battery/standby) → applies TDP + fan; remains manual until another selection or a configured AC/battery transition |
 | `get_gpu_clock` | read | fixed GPU clock (null = automatic) and the allowed band |
 | `set_gpu_clock` | **write** | fix the GPU clock at 400–2900 MHz — lasts until the handheld restarts |
 | `set_tdp` | **write** | set sustained TDP (W); returns `verified` |
 | `get_battery_budget` | read | runtime estimate + what-if projections |
 | `get_profiles` | read | per-mode TDP presets |
 | `set_fan` | **write** | fan preference (Auto/Quiet/Balanced/Aggressive/Manual) |
-| `set_auto_fps` | **write** | enable + target for Auto-TDP-to-FPS |
 | `freeze_process` / `thaw_process` / `get_frozen` | **write**/read | suspend/resume background apps |
 | `submit_job` / `get_jobs` | **write**/read | constraint-gated scheduler (requireAC / maxTempC / window) |
 | `get_standby` / `restore_standby` | read/**write** | drain diagnostics; re-apply TDP+fan+HID |
@@ -64,5 +62,6 @@ closed-loop, conflict-guarded path the UI uses (GPD Forge yields if another cont
 ## Test
 
 ```
-GPDFORGE_API=http://127.0.0.1:8787 node mcp/test-mcp.mjs   # 10 checks against a live daemon
+PORT=8799 node tools/mock-daemon/server.mjs  # disposable mock, in another terminal
+GPDFORGE_API=http://127.0.0.1:8799 node mcp/test-mcp.mjs  # writes test settings including GPU clock
 ```

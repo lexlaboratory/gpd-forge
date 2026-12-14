@@ -1,0 +1,39 @@
+.crystal-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .crystal-icon.is-spinning .crystal-rotor {
+    transform-origin: 16px 16px;
+    animation: crystal-spin var(--rotor-period, 3s) linear infinite;
+  }
+}
+
+@keyframes crystal-spin {
+  to { transform: rotate(1turn); }
+}
+
+@media (forced-colors: active) {
+  .crystal-icon, .crystal-icon :is(path, circle) {
+    stroke: currentColor;
+    fill: none;
+  }
+}
+
+/* A glass gauge reflects the reported level; movement only indicates the power source. */
+.battery-glass { display:inline-flex; position:relative; width:24px; height:13px; padding:2px; flex:none; border:1.5px solid #17438c; border-radius:4px; background:linear-gradient(145deg,#f7ffffc9,#94b9f681); box-shadow:inset 0 1px 2px #fff,0 1px 3px #255cb340; overflow:visible }
+.battery-glass::after { content:''; position:absolute; right:-4px; top:3px; width:2px; height:5px; border-radius:0 2px 2px 0; background:#17438c }
+.battery-level { position:relative; display:block; height:100%; min-width:0; border-radius:1px; overflow:hidden; background:linear-gradient(180deg,#a9fff0,#27c59b 48%,#087d86); box-shadow:inset 0 1px #eaffff }
+.battery-level::after { content:''; position:absolute; inset:0; background:linear-gradient(100deg,transparent 20%,#fff9 50%,transparent 80%); transform:translateX(-120%) }
+.power-pill { gap:5px }
+@media (prefers-reduced-motion: no-preference) {
+  .battery-level { transition:width .5s ease }
+  .battery-glass.is-ac .battery-level::after { animation:battery-shimmer 2.8s ease-in-out infinite }
+  .battery-glass.is-draining .battery-level::after { animation:battery-drain 5s ease-in-out infinite }
+}
+@keyframes battery-shimmer { 15%,100% { transform:translateX(120%) } }
+@keyframes battery-drain { 0%,70% { transform:translateX(120%) } 100% { transform:translateX(-120%) } }
+@media (forced-colors: active) { .battery-glass { border-color:CanvasText } .battery-level { background:Highlight } }

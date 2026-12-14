@@ -62,9 +62,9 @@ export function AdvisorCard({ game, onApplied }: {
   if (!view?.game || (view.suggestions.length === 0 && view.applied.length === 0 && !error)) return null
 
   return (
-    <Frame title="Suggestions" testid="advisor"
-           hint={<span data-testid="advisor-game">{displayName(view.game)}{view.live ? ' · live' : ' · from its last session'}</span>}>
-      {view.suggestions.length === 0 && <p className="muted" data-testid="advisor-none">Nothing to suggest right now.</p>}
+    <Frame title="Sugerencias" testid="advisor"
+           hint={<span data-testid="advisor-game">{displayName(view.game)}{view.live ? ' · en directo' : ' · última sesión'}</span>}>
+      {view.suggestions.length === 0 && <p className="muted" data-testid="advisor-none">Sin sugerencias por ahora.</p>}
       <ul className="advisor-list">
         {view.suggestions.map((s) => (
           <li key={s.id} className="advisor-item" data-testid={`advisor-item-${s.kind}`}>
@@ -75,21 +75,21 @@ export function AdvisorCard({ game, onApplied }: {
             <div className="advisor-actions">
               {s.applicable && (
                 <Button variant="accent" testid={`advisor-apply-${s.kind}`} disabled={busy !== null}
-                        onClick={() => act(s.id, 'apply')}>Apply</Button>
+                        onClick={() => act(s.id, 'apply')}>Guardar</Button>
               )}
               <Button variant="ghost" testid={`advisor-dismiss-${s.kind}`} disabled={busy !== null}
-                      onClick={() => act(s.id, 'dismiss')}>Dismiss</Button>
+                      onClick={() => act(s.id, 'dismiss')}>Descartar</Button>
             </div>
           </li>
         ))}
       </ul>
       {view.suggestions.some((s) => s.applicable) && (
-        <p className="muted advisor-note">Apply saves the change in this game's profile; nothing else is changed.</p>
+        <p className="muted advisor-note">Los cambios se guardan en el perfil del juego. La activación por aplicación está en pausa.</p>
       )}
       {error && <p className="muted" role="alert" data-testid="advisor-error">{error}</p>}
       {view.applied.length > 0 && (
         <p className="muted advisor-note" data-testid="advisor-applied">
-          Applied: {view.applied.slice(0, 3).map((a) => `${a.stapmW != null ? `${a.stapmW} W` : `${a.frameCapFps} FPS cap`} (${time(a.atUtc)})`).join(' · ')}
+          Guardados: {view.applied.slice(0, 3).map((a) => `${a.stapmW != null ? `${a.stapmW} W` : `${a.frameCapFps} FPS`} (${time(a.atUtc)})`).join(' · ')}
         </p>
       )}
     </Frame>
@@ -109,7 +109,7 @@ export function OverlayAdvice() {
       {s && <span className="qam-advice-text">{s.title}</span>}
       {s && (
         <button type="button" className="qam-advice-apply" data-testid="qam-advice-apply" disabled={busy !== null}
-                onClick={() => act(s.id, 'apply')}>Apply</button>
+                onClick={() => act(s.id, 'apply')}>Guardar</button>
       )}
       {error && <span className="qam-advice-error" data-testid="qam-advice-error">{error}</span>}
     </p>

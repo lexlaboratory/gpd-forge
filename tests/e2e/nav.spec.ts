@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — multi-page navigation E2E. GPL-3.0-or-later.
 import { test, expect } from './fixtures'
 import { DashboardPage } from './pages/DashboardPage'
@@ -8,13 +9,13 @@ test.describe('Multi-page UI', () => {
   test('navigates across the sections', async ({ page }) => {
     await expect(page.getByTestId('page-dashboard')).toBeVisible()
     for (const id of ['power', 'fan', 'hardware', 'display', 'profiles', 'games', 'monitor', 'system', 'settings']) {
-      await page.getByTestId(`nav-${id}`).click()
+      await openSection(page, id)
       await expect(page.getByTestId(`page-${id}`)).toBeVisible()
     }
   })
 
   test('editing a power preset saves it through the daemon', async ({ page }) => {
-    await page.getByTestId('nav-power').click()
+    await openSection(page, 'power')
     await page.getByTestId('preset-gaming').click()
     await page.getByTestId('p-stapm').fill('28')
     await page.getByTestId('preset-apply').click()
@@ -24,7 +25,7 @@ test.describe('Multi-page UI', () => {
   test('the AI preset offers no boost sliders, and says why', async ({ page }) => {
     // AI mode runs at a flat sustained ceiling; the daemon collapses fast/slow onto STAPM. Leaving
     // the sliders on screen would be two controls the user can move that change nothing.
-    await page.getByTestId('nav-power').click()
+    await openSection(page, 'power')
 
     await page.getByTestId('preset-gaming').click()
     await expect(page.getByTestId('p-fast')).toBeVisible()
@@ -33,11 +34,11 @@ test.describe('Multi-page UI', () => {
     await expect(page.getByTestId('p-fast')).toBeHidden()
     await expect(page.getByTestId('p-slow')).toBeHidden()
     await expect(page.getByTestId('p-stapm')).toBeVisible()
-    await expect(page.getByTestId('preset-sustained-note')).toContainText('flat ceiling')
+    await expect(page.getByTestId('preset-sustained-note')).toContainText('límite único')
   })
 
   test('saving the AI preset shows the flattened values the daemon kept', async ({ page }) => {
-    await page.getByTestId('nav-power').click()
+    await openSection(page, 'power')
     await page.getByTestId('preset-ai').click()
     await page.getByTestId('p-stapm').fill('18')
     await page.getByTestId('preset-apply').click()
@@ -49,7 +50,7 @@ test.describe('Multi-page UI', () => {
   })
 
   test('display page shows a working brightness slider', async ({ page }) => {
-    await page.getByTestId('nav-display').click()
+    await openSection(page, 'display')
     const b = page.getByTestId('brightness')
     await expect(b).toBeVisible()
     await b.fill('55')

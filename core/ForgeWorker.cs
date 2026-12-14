@@ -69,6 +69,7 @@ public sealed class ForgeWorker(
     // The guardian's last applied ceiling, so a steady throttle is not re-applied every tick.
     private const double ThrottleReassertSeconds = 30.0;
     private TdpProfile? _lastThrottleApplied;
+    private TdpProfile? _heldIntent;
     private double _lastThrottleAppliedAt;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -102,6 +103,11 @@ public sealed class ForgeWorker(
                 lastSequence = reading.Sequence;
                 var snapshot = reading.Snapshot;
 
+                // A newly critical sample must hold the preset before an AC transition can write it.
+                var g = guardian.Observe(snapshot);
+                if (g.ThrottleToW is null) _heldIntent = null;
+                else _heldIntent ??= intent.Resolve(mode.Active);
+
                 // Per-power-source auto mode-switch — only on the AC/battery edge, mirroring how
                 // POST /mode applies: flip ModeState.Active, then apply it through the same
                 // ProfileApplier (yields if another power controller owns TDP).
@@ -114,21 +120,34 @@ public sealed class ForgeWorker(
                 {
                     if (_lastAcConnected is bool prevAc && prevAc != snapshot.AcConnected)
                     {
-                        string? desired = PowerSourceProfiles.Resolve(snapshot.AcConnected, powerSource.Config, mode.Active);
-                        // Refused with Auto off: a mode the user picked holds through an AC edge too.
-                        // Not restored as the user's pick when it does switch (audit round 3).
-                        if (desired is not null && mode.SwitchAutomatically(desired))
-                            await profileApplier.ApplyAsync(mode.Active, stoppingToken);
+                        // A user-configured power edge is independent of foreground app matching.
+                        // Reapply even the same preset if a temporary TDP override is in force.
+                        string active = mode.Active;
+                        string? desired = PowerSourceProfiles.Resolve(snapshot.AcConnected, powerSource.Config,
+                            active, hasManualOverride: intent.Manual(active) is not null);
+                        if (desired is not null)
+                        {
+                            mode.Pick(desired);
+                            await profileApplier.ApplyWithReportAsync(desired, clearManual: true, stoppingToken,
+                                presetOwner: TdpOwner.PowerSource);
+                        }
                     }
                     _lastAcConnected = snapshot.AcConnected;
                 }
 
                 // Thermal/battery guardian — evaluated every tick. A safety throttle takes priority
                 // over auto-FPS; alerts are logged and surfaced via GET /guardian.
-                var g = guardian.Observe(snapshot);
                 // Where the guardian comes to rest in this game is its thermal ceiling (plan F3).
                 ceilings?.Observe(sessions.CurrentApp, guardian.ThrottledToW, DateTimeOffset.UtcNow);
                 var inForce = intent.Resolve(mode.Active);
+                // A transition can lower the limits immediately. Keep that lower bound for the
+                // hot episode, so a later selection cannot lift an 8 W profile to a 12 W floor.
+                if (_heldIntent is { } held && inForce is { } selected)
+                {
+                    _heldIntent = inForce = new TdpProfile(
+                        Math.Min(held.StapmW, selected.StapmW), Math.Min(held.FastW, selected.FastW),
+                        Math.Min(held.SlowW, selected.SlowW), Math.Min(held.TctlC, selected.TctlC));
+                }
                 int tctlCriticalC = (int)guardian.Config.TempCriticalC;
                 if (g.Alert is not null)
                 {
@@ -314,9 +333,8 @@ public sealed class ForgeWorker(
     /// <para>
     /// "The active mode" is the one the user last picked, read back from disk (ModeState over
     /// ModeStore). It was an in-memory `windows` until audit round 2 (2026-09-24), so a restart while
-    /// in `gaming` actively wrote windows' 15/20/17 W. The AC/battery mapping is not consulted here: its
-    /// config is not persisted, so at start it is always off, and the switch it drives fires only on
-    /// an edge the loop below observes.
+    /// in `gaming` actively wrote windows' 15/20/17 W. A saved AC/battery mapping fires only on a
+    /// transition between known readings. The first reading establishes the baseline.
     /// </para>
     /// </summary>
     private async Task ApplyStartupTdpAsync(CancellationToken ct)

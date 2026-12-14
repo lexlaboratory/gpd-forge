@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — thermal/battery guardian E2E. GPL-3.0-or-later.
 import { test, expect } from './fixtures'
 import { DashboardPage } from './pages/DashboardPage'
@@ -5,7 +6,7 @@ import { DashboardPage } from './pages/DashboardPage'
 test.describe('Guardian', () => {
   test('settings shows the guardian and its toggles work', async ({ page }) => {
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-settings').click()
+    await openSection(page, 'settings')
     await expect(page.getByTestId('guardian-status')).toBeVisible()
     await expect(page.getByTestId('guardian-autothrottle')).toBeVisible()
     const en = page.getByTestId('guardian-enabled')

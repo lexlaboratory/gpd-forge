@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — new-feature E2E (auto-FPS, freezer, live charts). GPL-3.0-or-later.
 import { test, expect } from './fixtures'
 import { DashboardPage } from './pages/DashboardPage'
@@ -5,30 +6,28 @@ import { DashboardPage } from './pages/DashboardPage'
 test.describe('Features', () => {
   test.beforeEach(async ({ page }) => { await new DashboardPage(page).goto() })
 
-  test('auto-TDP-to-FPS toggle round-trips', async ({ page }) => {
-    await page.getByTestId('nav-power').click()
-    const t = page.getByTestId('autofps-toggle')
-    await expect(t).toHaveAttribute('aria-pressed', 'false')
-    await t.click()
-    await expect(t).toHaveAttribute('aria-pressed', 'true')
+  test('power view never offers automatic TDP', async ({page}) => {
+    await openSection(page, 'power')
+    await expect(page.getByTestId('tdp-status')).toBeVisible()
+    await expect(page.getByTestId('autofps-toggle')).toHaveCount(0)
   })
 
   test('freezer freezes and lists a process', async ({ page }) => {
-    await page.getByTestId('nav-system').click()
+    await openSection(page, 'system')
     await page.getByTestId('freezer-name').fill('chrome')
     await page.getByTestId('freezer-freeze').click()
     await expect(page.getByTestId('frozen-list')).toContainText('chrome')
   })
 
   test('monitor shows live sparkline charts', async ({ page }) => {
-    await page.getByTestId('nav-monitor').click()
+    await openSection(page, 'monitor')
     await expect(page.getByTestId('chart-cpu')).toBeVisible()
     await expect(page.getByTestId('chart-watt')).toBeVisible()
     await expect(page.getByTestId('chart-fps')).toBeVisible()
   })
 
   test('manual fan duty round-trips through the daemon', async ({ page, request }) => {
-    await page.getByTestId('nav-fan').click()
+    await openSection(page, 'fan')
 
     const manualResponse = page.waitForResponse((response) =>
       response.url().endsWith('/fan') && response.request().method() === 'POST',

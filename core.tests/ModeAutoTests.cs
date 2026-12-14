@@ -85,26 +85,38 @@ public sealed class ModeAutoEndpointTests(DaemonUnderTest daemon)
         JsonDocument.Parse(await daemon.Client.GetStringAsync("/mode")).RootElement.Clone();
 
     [Fact]
-    public async Task Picking_a_mode_turns_auto_off_until_it_is_turned_back_on()
+    public async Task Automatic_selection_cannot_be_enabled_by_legacy_clients()
     {
-        Assert.True(daemon.Started, $"Daemon did not start: {daemon.StartupLog}");
+        Assert.False((await GetModeAsync()).GetProperty("auto").GetBoolean());
+        await PostOkAsync("/mode", new { name = ModeCatalogue.Windows });
+        var result = await daemon.Client.PostAsJsonAsync("/mode/auto", new { enabled = true });
+        Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
+        var picked = await GetModeAsync();
+        Assert.Equal(ModeCatalogue.Windows, picked.GetProperty("active").GetString());
+        Assert.False(picked.GetProperty("auto").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, picked.GetProperty("decidedBy").ValueKind);
+        await PostOkAsync("/mode/auto", new { enabled = false });
+    }
+
+    [Fact]
+    public async Task A_power_source_rule_is_independent_of_auto_and_validated_on_import()
+    {
+        var original = await daemon.Client.GetFromJsonAsync<JsonElement>("/power-source");
         try
         {
-            await PostOkAsync("/mode", new { name = ModeCatalogue.Windows });
-
-            var picked = await GetModeAsync();
-            Assert.Equal(ModeCatalogue.Windows, picked.GetProperty("active").GetString());
-            Assert.False(picked.GetProperty("auto").GetBoolean());
-            Assert.Equal(JsonValueKind.Null, picked.GetProperty("decidedBy").ValueKind);
-
-            var resumed = await PostOkAsync("/mode/auto", new { enabled = true });
-            Assert.True(resumed.GetProperty("auto").GetBoolean());
-            Assert.True((await GetModeAsync()).GetProperty("auto").GetBoolean());
+            var enabled = await PostOkAsync("/power-source", new { enabled = true, onAcMode = "gaming" });
+            Assert.True(enabled.GetProperty("enabled").GetBoolean());
+            Assert.Equal("gaming", enabled.GetProperty("onAcMode").GetString());
+            Assert.False((await GetModeAsync()).GetProperty("auto").GetBoolean());
+            var bad = new { enabled = false, onBatteryMode = "missing" };
+            var post = await daemon.Client.PostAsJsonAsync("/power-source", bad);
+            var import = await daemon.Client.PostAsJsonAsync("/settings/import", new { powerSource = bad });
+            Assert.Equal(HttpStatusCode.BadRequest, post.StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, import.StatusCode);
+            var unchanged = await daemon.Client.GetFromJsonAsync<JsonElement>("/power-source");
+            Assert.True(unchanged.GetProperty("enabled").GetBoolean());
         }
-        finally
-        {
-            await daemon.Client.PostAsJsonAsync("/mode/auto", new { enabled = true });
-        }
+        finally { await PostOkAsync("/power-source", original); }
     }
 
     [Fact]

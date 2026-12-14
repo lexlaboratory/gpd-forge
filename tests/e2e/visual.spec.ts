@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — visual regression. GPL-3.0-or-later.
 //
 // The suite could tell you every control existed and still not notice that the app had rendered a
@@ -411,7 +412,7 @@ for (const vp of VIEWPORTS) {
           await settle(page)
 
           for (const id of SECTIONS) {
-            await page.getByTestId(`nav-${id}`).click()
+            await openSection(page, id)
             await expect(page.getByTestId(`page-${id}`)).toBeVisible()
             // Soft: one section regressing should still report the other ten, and on the first run
             // it writes all eleven missing baselines in a single pass instead of one per run.
@@ -475,7 +476,7 @@ test.describe('density: pad', () => {
     await settle(page)
     await expect.soft(page).toHaveScreenshot('dashboard-pad-dark-1024x720.png', { fullPage: true })
 
-    await page.getByTestId('nav-settings').click()
+    await openSection(page, 'settings')
     await expect(page.getByTestId('page-settings')).toBeVisible()
     await expect.soft(page).toHaveScreenshot('settings-pad-dark-1024x720.png', { fullPage: true })
   })

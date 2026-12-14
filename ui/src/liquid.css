@@ -1,0 +1,116 @@
+/* Phantom Liquid ? compact window and shared glass surfaces. */
+:root[data-theme="light"] {
+  --bg: #deeaff;
+  --text: #101e45;
+  --text-dim: #36466a;
+  --text-faint: #44577b;
+  --accent: #104fd2;
+  --accent-soft: #2765ef17;
+  --border: #9fb9e28f;
+  --border-bright: #839fd0;
+  --glass: linear-gradient(118deg,#ffffffb8,#eef6ff99 55%,#f5fbffb8);
+  --shine: #fff;
+  --depth: 0 5px 16px #2c56aa16, inset 0 -2px 5px #628cec17, inset 0 1px 2px white;
+}
+:root[data-theme="dark"] {
+  --glass: linear-gradient(120deg,#1d2c4bea,#111b30eb);
+  --shine: #91bbfa52;
+  --depth: inset 0 1px 1px #c6e2ff15,0 6px 22px #0002;
+}
+html:has(.shell) { height:auto; min-height:100% }
+body {
+  height:auto; min-height:100%;
+  background:
+    radial-gradient(ellipse at 95% 85%,#a4ffefaa,transparent 44%),
+    radial-gradient(ellipse at 0 4%,#b3f6ef,transparent 35%),
+    linear-gradient(128deg,#c6dcff 10%,#eff4ff 39%,#b6ceff 56%,#e2e8ff 77%);
+  background-color:var(--bg);
+}
+:root[data-theme="dark"] body { background: linear-gradient(135deg,#0f2343,#0e1425 55%,#13313d) fixed }
+#root { height:auto }
+.shell { display:block; max-width: 920px; margin:auto; padding: 0 clamp(8px,2.3vw,18px) }
+.shell .topbar { padding: 7px 4px; background:none; border:0; gap:5px; position:static; backdrop-filter:none }
+.forge-brand,.forge-charge { display:flex; align-items:center; gap:5px; font-weight:700; font-size:.86rem }
+.forge-brand { font: 850 1.15rem var(--font-display); letter-spacing:-.045em }
+.shell .topbar-right { gap:6px; font-size:.82rem; font-variant-numeric:tabular-nums }
+.shell .power-pill,.shell .conn { border:none; padding:0 3px; background:none; color:var(--text); font-weight:600 }
+.shell .conn-live { color:var(--good); font-size:0; gap:0 }
+.shell .conn-offline,.shell .conn-stale { color:var(--danger) }
+.forge-tabs,#forge-more:not([hidden]) {
+  display:grid; grid-template-columns:1.4fr 1fr .84fr .9fr .7fr;
+  border-radius:18px; padding:3px; position:relative;
+}
+.forge-tabs,#forge-more,.shell :is(.card,.panel,.tile) {
+  background:var(--glass); border:1px solid var(--shine); box-shadow:var(--depth);
+}
+#forge-more:not([hidden]) { grid-template-columns: repeat(4,minmax(0,1fr)); margin-top:6px }
+.forge-tab {
+  border:1px solid transparent; display:flex; flex-direction:column; gap:1px; align-items:center;
+  justify-content:center; border-radius:14px; padding:3px 0; min-height:44px;
+  font:600 .8rem/1.2 var(--font-body); color:var(--text-dim); background:none;
+  position:relative; cursor:pointer; transition:transform 120ms var(--ease-out);
+}
+.forge-tab[aria-current],.forge-tab.selected {
+  color:var(--accent); background:linear-gradient(#548dff24,#5798ff12);
+  border-color:var(--shine); box-shadow:inset 0 -2px 0 #3975ff,0 2px 6px #316dda26;
+}
+.forge-tab:active { transform:scale(.96) }
+@media (hover:hover) { .forge-tab:hover { background-color:var(--accent-soft) } }
+.forge-count { position:absolute; right:3px; top:0; color:var(--danger-ink); background:var(--danger); padding:1px 4px; border-radius:9px }
+.forge-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+.forge-heading { font-size:1.2rem; margin:12px 3px 0 }
+.shell .page { padding:10px 0 18px; gap:10px; outline:none }
+.shell .card,.shell .panel { border-radius:18px; padding:14px; min-width:0; overflow-wrap:anywhere }
+.shell .card-head { flex-wrap:wrap; gap:4px 10px }
+.shell .card-hint { text-align:left }
+.shell .row { flex-wrap:wrap }
+.shell .card :is(input,select,textarea) { max-width:100% }
+@media (min-width:680px) { .forge-tab { flex-direction:row; gap:6px; font-size:.9rem } }
+@media (max-width:409px) {
+  .forge-brand { font-size:.96rem }
+  .forge-tab { font-size:.8rem; overflow-wrap:anywhere }
+  .forge-tabs { grid-template-columns:1fr 1.15fr .9fr .98fr .75fr }
+  .shell .topbar-right { gap:2px }
+  .shell .card { padding:10px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #forge-more:not([hidden]) { animation:liquid-enter 160ms var(--ease-out) }
+}
+@keyframes liquid-enter { from {opacity:.45;transform:translateY(5px)} to {opacity:1;transform:none} }
+@media (prefers-reduced-motion: no-preference) {
+  .switch-track, .switch-thumb { transition:background-color 160ms ease, transform 160ms cubic-bezier(.23,1,.32,1), box-shadow 160ms ease }
+  .switch:not(:disabled):active .switch-thumb { box-shadow:0 0 0 5px #4088ff3d }
+}
+
+/* Mica is supplied by the Win11 compositor. The tint keeps text legible if it is unavailable. */
+@media (prefers-reduced-transparency: no-preference) {
+  :root[data-native][data-theme=light] body {
+    background: linear-gradient(135deg,#c5f9fac7,#e5efffd9 40%,#b8d1ffbc 68%,#c3fff2b8);
+  }
+  :root[data-native][data-theme=dark] body {
+    background: linear-gradient(135deg,#11274ce8,#0a1122e0 60%,#102e39e6);
+  }
+}
+.wizard-card,.palette {
+  background: var(--glass),var(--bg);
+  border: 1px solid var(--shine);
+  border-radius: 22px;
+  box-shadow: var(--depth),var(--shadow-pop);
+}
+.wizard-card .chip-btn.on svg { filter:brightness(0) invert(1) }
+.palette-item { flex-wrap:wrap; gap:2px 12px }
+.palette-hint { white-space:normal }
+.palette-title,.palette-hint { overflow-wrap:anywhere }
+:root[data-density=pad] .shell :is(.dc-step button,.dc-glass button,.dc-source select,.dc-clock,.dc summary) {
+  min-height:44px;
+}
+:root[data-density=pad] .dc-adjust input { min-height:40px }
+:root[data-density=pad] .shell .dc-step button { min-width:40px }
+:root[data-density=pad] .dc summary { display:list-item; padding:12px }
+@media (max-width:399px) {
+  .wizard-card {padding:14px}
+  .wizard-actions {flex-wrap:wrap}
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell *, .shell *::before, .shell *::after { animation:none !important; transition:none !important }
+}

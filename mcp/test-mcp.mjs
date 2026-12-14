@@ -1,6 +1,6 @@
 // GPD Forge — MCP server test harness. GPL-3.0-or-later.
 // Spawns the stdio MCP server, does the handshake, lists tools, and exercises a few
-// (read + write). Point GPDFORGE_API at a live daemon (mock on 8799, or the service on 8787).
+// (read + write). Use a disposable mock, never the hardware service.
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 const here = dirname(fileURLToPath(import.meta.url))
 const server = spawn(process.execPath, [join(here, 'server.mjs')], {
   stdio: ['pipe', 'pipe', 'inherit'],
-  env: { ...process.env, GPDFORGE_API: process.env.GPDFORGE_API || 'http://127.0.0.1:8787' },
+  env: { ...process.env, GPDFORGE_API: process.env.GPDFORGE_API || 'http://127.0.0.1:8799' },
 })
 
 const pending = new Map()
@@ -54,16 +54,15 @@ try {
   const budget = await callTool(4, 'get_battery_budget')
   check('get_battery_budget returns projections', !budget.isError && Array.isArray(budget.data?.projections))
 
+  const initial = await callTool(50, 'get_mode')
+  check('manual by default', initial.data?.auto === false && initial.data.decidedBy === null)
+  check('obsolete setters absent', !names.includes('set_auto_mode') && !names.includes('set_auto_fps'))
+  check('power source profiles retained', names.includes('get_power_source') && names.includes('set_power_source'))
   const mode = await callTool(5, 'set_mode', { name: 'windows' })
   check('set_mode(windows) returns active=windows', !mode.isError && mode.data?.active === 'windows', mode.text.slice(0, 60))
 
-  // 2026-10-11: a picked mode holds — Auto goes off in the daemon until it is turned back on.
   const held = await callTool(51, 'get_mode')
-  check('set_mode turns auto off', !held.isError && held.data?.auto === false, held.text.slice(0, 80))
-  const resumed = await callTool(52, 'set_auto_mode', { enabled: true })
-  check('set_auto_mode(true) turns auto back on', !resumed.isError && resumed.data?.auto === true, resumed.text.slice(0, 80))
-  const badauto = await callTool(53, 'set_auto_mode', {})
-  check('set_auto_mode without a boolean is reported as error', badauto.isError === true)
+  check('set_mode keeps manual control', !held.isError && held.data?.auto === false, held.text.slice(0, 80))
 
   // 2026-10-13: a FIXED GPU clock; 0 is refused (it pinned the 890M at 0 MHz until a restart).
   const clk = await callTool(54, 'set_gpu_clock', { mhz: 1200 })

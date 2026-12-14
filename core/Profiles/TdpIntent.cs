@@ -39,6 +39,7 @@ public sealed class TdpIntent
 
     private readonly Lock _gate = new();
     private (string Mode, TdpProfile Profile)? _manual;
+    private long _manualRevision;
     private (string Mode, TdpProfile Profile)? _game;
 
     public static bool IsManualInRange(int stapmW) => stapmW is >= ManualMinW and <= ManualMaxW;
@@ -58,12 +59,29 @@ public sealed class TdpIntent
     public void SetManual(string mode, TdpProfile profile)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(mode);
-        lock (_gate) _manual = (mode, profile);
+        lock (_gate) { _manualRevision++; _manual = (mode, profile); }
     }
 
     public void ClearManual()
     {
-        lock (_gate) _manual = null;
+        lock (_gate) { _manualRevision++; _manual = null; }
+    }
+
+    // A pending request supersedes older requests, but doesn't replace the committed override
+    // until it actually acquires the write gate. Cancelling it cannot change what gets restored.
+    internal long QueueManual()
+    {
+        lock (_gate) return ++_manualRevision;
+    }
+
+    internal bool TryCommitManual(long revision, string mode, TdpProfile profile)
+    {
+        lock (_gate)
+        {
+            if (revision != _manualRevision) return false;
+            _manual = (mode, profile);
+            return true;
+        }
     }
 
     /// <summary>The override, if one was set in <paramref name="mode"/> (compared ignoring case, as

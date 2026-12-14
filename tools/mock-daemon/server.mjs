@@ -253,13 +253,9 @@ const SAMPLE_SESSIONS = [
 
 const state = {
   activeMode: 'windows',
-  // Mirrors core/Api/ModeState.cs (2026-10-11): whether the daemon may switch the mode on its own, and
-  // whether the mode in force is the user's pick. POST /mode turns auto off; POST /mode/auto turns it on.
-  modeAuto: true,
   // core/Gpu/GpuClock.cs: the clock Forge fixed in this boot (null = automatic). The mock reports
   // supported:true, like the fan, so the Power page's card can be exercised without hardware.
   gpuClock: { forcedMhz: null, sinceUtc: null },
-  modeChosenByUser: true,
   stapmW: 20,
   tdpVerified: true,
   acConnected: false,
@@ -674,30 +670,23 @@ function gpuClockView() {
   }
 }
 
-// GET /mode — core/Api/ModeView.cs: the rule that chose the mode, only for an automatic switch that agrees.
 function modeView() {
-  const m = lastRuleMatch()
-  const decidedBy = state.modeAuto && !state.modeChosenByUser && m.ruleId != null && m.mode === state.activeMode
-    ? { ruleId: m.ruleId, match: m.match, process: m.process }
-    : null
-  return { active: state.activeMode, auto: state.modeAuto, decidedBy }
+  return { active: state.activeMode, auto: false, decidedBy: null }
 }
 
-// Per-app rules: every response (including mutations) carries the WHOLE ruleset plus the context the
-// editor needs — the selectable modes and whether anything is actually applying them.
-const MOCK_FOREGROUND = 'steam'
-function lastRuleMatch() {
-  const rule = state.appRules.find((r) => r.enabled && r.match.length > 0 && MOCK_FOREGROUND.includes(r.match))
-  return {
-    ruleId: rule?.id ?? null,
-    match: rule?.match ?? null,
-    // No rule matched → the mode is just the power-source default, and the UI must say so instead of
-    // implying a rule is in charge. Disabling/deleting the `steam` rule exercises exactly that.
-    mode: rule?.mode ?? (state.acConnected ? 'windows' : 'battery'),
-    process: MOCK_FOREGROUND,
-    acConnected: state.acConnected,
-    atUtc: new Date().toISOString(),
-  }
+function rejectsAutoFps(request) {
+  return request?.enable || request?.enabled
+}
+
+function invalidPowerSource(source) {
+  return [source?.onBatteryMode, source?.onAcMode].some(mode => mode != null && !MODES.has(mode))
+}
+
+function updatePowerSource(source) {
+  const p = state.powerSource
+  if (source?.enabled != null) p.enabled = !!source.enabled
+  if (source?.onBatteryMode) p.onBatteryMode = source.onBatteryMode
+  if (source?.onAcMode) p.onAcMode = source.onAcMode
 }
 // --- Forge Advisor (plan F3) -------------------------------------------------------------------
 // A port of core/Advisor/AdvisorRules.cs over the mock's own state. The mock learns no ceiling (it has
@@ -783,7 +772,6 @@ function applyToProfile(sug) {
   const patch = (o) => ({ ...(o ?? {}), stapmW: sug.stapmW ?? o?.stapmW ?? null, frameCapFps: sug.frameCapFps ?? o?.frameCapFps ?? null })
   if (own) {
     own.overrides = patch(own.overrides); own.enabled = true
-    profileSince.set(own.id, new Date().toISOString())
     return
   }
   const governing = governingRule(game)
@@ -792,16 +780,12 @@ function applyToProfile(sug) {
   const rule = { id, match: game, mode: governing?.mode ?? state.activeMode, enabled: true, overrides: patch(null) }
   const at = governing ? state.appRules.indexOf(governing) : state.appRules.length
   state.appRules.splice(at, 0, rule)
-  profileSince.set(id, new Date().toISOString())
 }
 
 function appRulesInfo() {
-  return { rules: state.appRules, modes: RULE_MODES, autoProfiles: true, lastMatch: lastRuleMatch() }
+  return { rules: state.appRules, modes: RULE_MODES, autoProfiles: false, lastMatch: null }
 }
 
-// When each rule's overrides last changed (rule id -> ISO). Kept beside the rules, not on them: a
-// field on the rule object would leak into every /app-rules response the contract pins.
-const profileSince = new Map()
 const INACTIVE_PROFILE = {
   active: false, game: null, ruleId: null, match: null, mode: null,
   applied: null, skipped: [], superseded: [], freeze: [], frozen: [], sinceUtc: null,
@@ -816,43 +800,6 @@ const MOCK_RUNNING_HEAVY = [
   { name: 'chrome', memoryMb: 1300, suggested: false },
   { name: 'discord', memoryMb: 420, suggested: false },
 ]
-/** Mirrors RuleOverrides.IsEmpty: a rule whose overrides set nothing only picks a mode, and the daemon
- *  records no profile for it (F1 audit round 1 — it used to announce "mode settings" for steam). */
-function hasOverrides(o) {
-  return !!o && (o.stapmW != null || o.frameCapFps != null || o.fanMode != null
-    || o.gpu?.antiLag != null || o.gpu?.chill != null || o.gpu?.rsr != null || o.gpu?.rsrSharpness != null
-    || o.gpu?.ris != null || o.gpu?.risSharpness != null || (o.freeze?.length ?? 0) > 0)
-}
-/** The game profile in force (F1), as core/Profiles/FocusProfileLoop would settle it: the rule that
- *  claims the mock's fixed foreground, when it carries overrides. The mock has no focus loop, so it
- *  takes the rule's mode as already switched to — the daemon's auto-switch would have done that — and
- *  reports every field as applied, the way the daemon does when the driver accepts all of them.
- *  `sinceUtc` moves when the overrides are edited, as a re-applied profile's does. */
-function activeProfile() {
-  const match = lastRuleMatch()
-  const rule = state.appRules.find((r) => r.id === match.ruleId)
-  const o = rule?.overrides
-  if (!rule || !hasOverrides(o)) return INACTIVE_PROFILE
-  // A manual TDP that differs from the game's supersedes it, as ActiveGameProfileWire decides. The mock
-  // models only this one: it has no focus loop to hold the fan or request the cap in the first place.
-  const manualOver = o.stapmW != null && state.manualStapmW != null && state.manualStapmW !== o.stapmW
-  return {
-    active: true, game: MOCK_FOREGROUND, ruleId: rule.id, match: rule.match, mode: rule.mode,
-    applied: {
-      stapmW: manualOver ? null : o.stapmW, frameCapFps: o.frameCapFps, fanMode: o.fanMode,
-      gpu: {
-        antiLag: o.gpu?.antiLag ?? null, chill: o.gpu?.chill ?? null,
-        rsr: o.gpu?.rsr ?? null, rsrSharpness: o.gpu?.rsrSharpness ?? null,
-        ris: o.gpu?.ris ?? null, risSharpness: o.gpu?.risSharpness ?? null,
-      },
-    },
-    skipped: [], superseded: manualOver ? ['stapmW'] : [],
-    freeze: o.freeze ?? [],
-    // Only what runs is frozen (GameFreezer); a name frozen by hand on the Monitor page is not the game's.
-    frozen: (o.freeze ?? []).filter((n) => MOCK_RUNNING_HEAVY.some((p) => p.name === n) && !state.frozen.includes(n)),
-    sinceUtc: profileSince.get(rule.id) ?? null,
-  }
-}
 
 /** Mirrors core/Telemetry/FrameTarget.NonGamePresenters (normalised names): windows that present
  *  frames and are never the game. Kept literal like the mode lists; the sessions fixture below carries
@@ -1110,35 +1057,25 @@ async function handle(req, res) {
   if (method === 'GET' && path === '/tdp') {
     const last = state.lastTdp
     const manualStapmW = state.manualStapmW ?? null
-    // TdpIntent.Resolve: manual, else the game profile in force, else the active mode's preset.
-    const intentStapmW = manualStapmW ?? activeProfile().applied?.stapmW
-      ?? state.presets[state.activeMode]?.stapmW ?? null
+    const intentStapmW = manualStapmW ?? state.presets[state.activeMode]?.stapmW ?? null
     if (!last) {
       return send(res, 200, {
-        stapmW: null, owner: null, verified: null, backend: null,
+        stapmW: null, owner: null, verified: null, backend: null, stale: true, writing: false,
         observedStapmW: null, observedPptW: null, attempts: null, atUtc: null,
         note: 'No TDP write has happened since the daemon started.', manualStapmW, intentStapmW,
       })
     }
-    return send(res, 200, { ...last, note: null, manualStapmW, intentStapmW })
+    return send(res, 200, { ...last, note: null, manualStapmW, intentStapmW, stale: false, writing: false })
   }
   if (method === 'GET' && path === '/mode') return send(res, 200, modeView())
   if (method === 'POST' && path === '/mode/auto') {
     const body = await readBody(req)
-    if (typeof body?.enabled !== 'boolean') return err(res, 400, 'bad_auto', 'enabled must be true or false')
-    state.modeAuto = body.enabled
-    if (!body.enabled) state.modeChosenByUser = true
+    if (body?.enabled !== false) return err(res, 400, 'bad_auto', 'Only manual selection and power source presets are available.')
     return send(res, 200, modeView())
   }
-  // Test hook: the switch the real daemon's focus loop makes when a ruled app comes to the front (the
-  // mock has no focus loop). Refused with auto off, as the loop would not switch then either.
   if (method === 'POST' && path === '/mode/_test-auto-switch') {
-    const body = await readBody(req)
-    if (!body || !MODES.has(body.name)) return err(res, 400, 'bad_mode', 'unknown mode')
-    if (!state.modeAuto) return err(res, 409, 'auto_off', 'auto is off')
-    state.activeMode = body.name
-    state.modeChosenByUser = false
-    return send(res, 200, modeView())
+    await readBody(req)
+    return err(res, 409, 'auto_off', 'auto is off')
   }
 
   if (method === 'GET' && path === '/history') {
@@ -1167,9 +1104,6 @@ async function handle(req, res) {
     const body = await readBody(req)
     if (!body || !MODES.has(body.name)) return err(res, 400, 'bad_mode', 'unknown mode')
     state.activeMode = body.name
-    // A mode picked by hand holds until auto is turned back on (core/Program.cs, POST /mode).
-    state.modeAuto = false
-    state.modeChosenByUser = true
     // Picking a mode ends a manual override, as core/Profiles/ProfileApplier.cs does.
     state.manualStapmW = null
     const p = PROFILES.find((x) => x.id === body.name)
@@ -1210,9 +1144,8 @@ async function handle(req, res) {
   }
 
   if (method === 'GET' && path === '/profiles') return send(res, 200, state.presets)
-  // The game profile in force (F1): see activeProfile(). With the seeded rules (no overrides) nothing
-  // is active — the state the daemon reports right after a restart or with auto-profiles off.
-  if (method === 'GET' && path === '/profiles/active') return send(res, 200, activeProfile())
+  // Rules remain editable, but focus changes no longer apply them.
+  if (method === 'GET' && path === '/profiles/active') return send(res, 200, INACTIVE_PROFILE)
   if (method === 'POST' && path.startsWith('/profiles/')) {
     const mode = path.slice('/profiles/'.length)
     const body = await readBody(req)
@@ -1244,7 +1177,6 @@ async function handle(req, res) {
       id, match: normalizeMatch(body.match), mode: body.mode, enabled: body.enabled !== false,
       overrides: overrides.value,
     })
-    profileSince.set(id, new Date().toISOString())
     return send(res, 200, appRulesInfo())
   }
   if (method === 'POST' && /^\/app-rules\/[^/]+\/move$/.test(path)) {
@@ -1272,10 +1204,7 @@ async function handle(req, res) {
     rule.mode = body.mode
     rule.enabled = body.enabled !== false
     // Absent keeps the game profile (the Profiles page's enable toggle never sends it); null clears.
-    if (overrides.present) {
-      rule.overrides = overrides.value
-      profileSince.set(rule.id, new Date().toISOString())
-    }
+    if (overrides.present) rule.overrides = overrides.value
     return send(res, 200, appRulesInfo())
   }
   if (method === 'DELETE' && path.startsWith('/app-rules/')) {
@@ -1400,7 +1329,8 @@ async function handle(req, res) {
   if (method === 'GET' && path === '/auto-fps') return send(res, 200, state.autoFps)
   if (method === 'POST' && path === '/auto-fps') {
     const body = await readBody(req)
-    state.autoFps = { enabled: !!body?.enable, targetFps: body?.targetFps > 0 ? body.targetFps : state.autoFps.targetFps }
+    if (rejectsAutoFps(body)) return send(res, 400, { error: 'Auto-FPS is unavailable in manual mode.' })
+    state.autoFps = { enabled: false, targetFps: body?.targetFps > 0 ? body.targetFps : state.autoFps.targetFps }
     return send(res, 200, state.autoFps)
   }
 
@@ -1445,11 +1375,9 @@ async function handle(req, res) {
   if (method === 'GET' && path === '/power-source') return send(res, 200, state.powerSource)
   if (method === 'POST' && path === '/power-source') {
     const b = await readBody(req)
-    const p = state.powerSource
-    if (b?.enabled !== undefined && b.enabled !== null) p.enabled = !!b.enabled
-    if (b?.onBatteryMode) p.onBatteryMode = b.onBatteryMode
-    if (b?.onAcMode) p.onAcMode = b.onAcMode
-    return send(res, 200, p)
+    if (invalidPowerSource(b)) return send(res, 400, { error: 'Unknown battery or AC preset.' })
+    updatePowerSource(b)
+    return send(res, 200, state.powerSource)
   }
 
   // Settings backup/restore — aggregates the same tunables the real daemon does; tolerant import.
@@ -1465,6 +1393,8 @@ async function handle(req, res) {
   }
   if (method === 'POST' && path === '/settings/import') {
     const b = await readBody(req)
+    if (rejectsAutoFps(b?.autoFps)) return send(res, 400, { error: 'Auto-FPS is unavailable in manual mode.' })
+    if (invalidPowerSource(b?.powerSource)) return send(res, 400, { error: 'Unknown battery or AC preset.' })
     const applied = []
     if (b?.modePresets) { Object.assign(state.presets, b.modePresets); applied.push('modePresets') }
     if (b?.guardian) { Object.assign(state.guardian, b.guardian); applied.push('guardian') }
@@ -1473,9 +1403,9 @@ async function handle(req, res) {
       state.brightness = Math.max(0, Math.min(100, Number(b.brightness)))
       applied.push('brightness')
     }
-    if (b?.powerSource) { Object.assign(state.powerSource, b.powerSource); applied.push('powerSource') }
+    if (b?.powerSource) { updatePowerSource(b.powerSource); applied.push('powerSource') }
     if (b?.autoFps) {
-      state.autoFps = { enabled: !!b.autoFps.enable, targetFps: b.autoFps.targetFps > 0 ? b.autoFps.targetFps : state.autoFps.targetFps }
+      state.autoFps = { enabled: false, targetFps: b.autoFps.targetFps > 0 ? b.autoFps.targetFps : state.autoFps.targetFps }
       applied.push('autoFps')
     }
     return send(res, 200, { applied })
@@ -1572,12 +1502,6 @@ async function handle(req, res) {
     const frtc = state.gpu.settings.frameRateCap
     if (fps !== null && (fps < frtc.min || fps > frtc.max)) {
       return send(res, 400, { applied: false, pending: false, reason: `The driver's supported frame cap range is ${frtc.min}-${frtc.max} FPS.` })
-    }
-    if (fps !== null && state.autoFps.enabled && fps < state.autoFps.targetFps) {
-      return send(res, 409, {
-        applied: false, pending: false,
-        reason: `A ${fps} FPS cap sits below the ${state.autoFps.targetFps} FPS auto-FPS target.`,
-      })
     }
     state.gpu.capRequested = true
     state.gpu.capVersion++

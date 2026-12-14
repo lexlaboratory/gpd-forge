@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — quality/onboarding E2E: system health check, panic cool, large-text a11y. GPL-3.0-or-later.
 import { test, expect } from './fixtures'
 import { DashboardPage } from './pages/DashboardPage'
@@ -7,7 +8,7 @@ test.describe('System health & panic cool', () => {
   test.beforeEach(async ({ page }) => { dash = new DashboardPage(page); await dash.goto() })
 
   test('health card shows the mock daemon\'s warn issue with severity', async ({ page }) => {
-    await page.getByTestId('nav-system').click()
+    await openSection(page, 'system')
     await expect(page.getByTestId('health-card')).toBeVisible()
     await expect(page.getByTestId('health-status')).toHaveText('warn')
     await expect(page.getByTestId('health-issue-fan_not_spinning')).toBeVisible()
@@ -15,14 +16,14 @@ test.describe('System health & panic cool', () => {
   })
 
   test('panic cool applies the floor and toasts', async ({ page }) => {
-    await page.getByTestId('nav-system').click()
+    await openSection(page, 'system')
     await page.getByTestId('panic-cool').click()
     await expect(page.getByTestId('toast-success')).toBeVisible()
     await expect(page.getByTestId('toast-success')).toContainText('8 W')
 
     // The mock daemon's telemetry now jitters packageW around the 8W floor — visible on Dashboard
     // once a tick lands (App.tsx polls GET /telemetry every 1s).
-    await page.getByTestId('nav-dashboard').click()
+    await openSection(page, 'dashboard')
     await expect.poll(async () => {
       const text = (await page.getByTestId('stat-pkg').textContent()) ?? ''
       return Number(text.replace(/\D+/g, ''))
@@ -40,7 +41,7 @@ test.describe('Accessibility — large text', () => {
   test('toggling large text scales the root font size and persists', async ({ page }) => {
     const before = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)
 
-    await page.getByTestId('nav-settings').click()
+    await openSection(page, 'settings')
     const toggle = page.getByTestId('settings-textscale')
     await expect(toggle).toHaveAttribute('aria-pressed', 'false')
     await toggle.click()

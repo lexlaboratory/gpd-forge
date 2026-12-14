@@ -36,14 +36,14 @@ export class ErrorBoundary extends Component<Props, State> {
 
     return (
       <section className="card" role="alert" data-testid="panel-error">
-        <h2>This panel stopped working</h2>
+        <h2>No se pudo mostrar el panel</h2>
         <p className="muted">
-          The rest of GPD Forge is unaffected — pick another section in the sidebar to carry on.
-          Your device is not at risk: the daemon keeps running independently of this window.
+          Puedes abrir otra sección o volver a intentarlo.
+          El servicio funciona por separado.
         </p>
         <pre className="mono" data-testid="panel-error-detail">{error.message}</pre>
         <Button testid="panel-error-retry" onClick={() => this.setState({ error: null })}>
-          Try again
+          Reintentar
         </Button>
       </section>
     )

@@ -9,6 +9,7 @@ using GpdForge.Api;
 using GpdForge.Profiles;
 using GpdForge.Tdp;
 using GpdForge.Telemetry;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace GpdForge.Core.Tests;
@@ -64,6 +65,24 @@ public sealed class FocusProfileLoopTests : IDisposable
     private static async Task TickAsync(FocusProfileLoop loop, int times)
     {
         for (int i = 0; i < times; i++) await loop.TickAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task The_legacy_worker_cannot_take_ownership_of_a_manual_mode()
+    {
+        var mode = new ModeState(null, manualOnly: true);
+        mode.Pick("battery");
+        var tdp = new CountingTdp();
+        var rules = new AppRuleStore(Path.Combine(_dir, "rules"));
+        using var worker = new FocusProfileWorker(new FakeForeground("steam"), OnAc(), mode,
+            new ProfileApplier(tdp, new NoRivals()), rules, NullLogger<FocusProfileWorker>.Instance);
+        await worker.StartAsync(CancellationToken.None);
+        await worker.StopAsync(CancellationToken.None);
+
+        Assert.NotNull(rules.LastMatch);
+        Assert.Equal("battery", mode.Active);
+        Assert.Empty(tdp.Writes);
+        Assert.False(mode.Auto);
     }
 
     [Fact]

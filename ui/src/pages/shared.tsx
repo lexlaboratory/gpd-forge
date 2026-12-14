@@ -1,19 +1,23 @@
 // GPD Forge UI — shared page constants and types. GPL-3.0-or-later.
-import type { Mode, ModeDecision, ModeId, TdpInfo, Telemetry } from '../types'
+import type { Mode, ModeId, TdpInfo, Telemetry } from '../types'
 
 export const MODES: Mode[] = [
-  { id: 'gaming',  label: 'Gaming', blurb: 'Auto-TDP to target FPS, reactive fan, OSD.' },
-  { id: 'gaming-battery', label: 'Gaming (battery)', blurb: 'Frame-capped at 45 and cooler — the longest session away from a charger.' },
-  { id: 'ai',      label: 'Agents / AI', blurb: 'Sustained CPU, VRAM/UMA, anti-standby, local API.' },
-  { id: 'windows', label: 'Windows', blurb: 'Balanced power, quiet fan, hotkeys.' },
-  { id: 'battery', label: 'Battery', blurb: 'Low TDP floor, longest runtime.' },
-  { id: 'standby', label: 'Standby Doctor', blurb: 'Restore TDP+fan+HID on resume, fix drain.' },
+  { id: 'battery', label: 'Eco', blurb: 'Bajo consumo para prolongar la autonomía.' },
+  { id: 'gaming-battery', label: 'Juego eco', blurb: 'Juego con menor consumo en batería.' },
+  { id: 'windows', label: 'Equilibrado', blurb: 'Perfil para uso diario.' },
+  { id: 'gaming', label: 'Turbo', blurb: 'Potencia para juegos exigentes.' },
+  { id: 'ai', label: 'IA', blurb: 'Cargas sostenidas y modelos locales.' },
+  { id: 'standby', label: 'Reposo', blurb: 'Recupera los ajustes al reanudar.' },
 ]
 
-// Short, correctly-cased chip labels for the preset keys (so 'ai' shows as 'AI', not 'Ai').
-export const PRESET_LABEL: Record<string, string> = {
-  battery: 'Battery', windows: 'Windows', gaming: 'Gaming', 'gaming-battery': 'Gaming (batt)',
-  ai: 'AI', standby: 'Standby',
+export const PRESET_LABEL = Object.fromEntries(MODES.map(m => [m.id, m.label]))
+
+export const FAN_LABEL: Record<string, string> = {
+  Auto: 'BIOS',
+  Quiet: 'Silencioso',
+  Balanced: 'Equilibrado',
+  Aggressive: 'Intenso',
+  Manual: 'Manual',
 }
 
 /**
@@ -83,27 +87,15 @@ export interface TdpWrite { verified: boolean | null; atMs: number }
  */
 export const tdpVerifiedNow = (tele: Telemetry | null | undefined, write: TdpWrite | null): boolean | null => {
   if (write && (tele?.sampledAtMs == null || tele.sampledAtMs < write.atMs)) return write.verified
-  return tele?.tdpVerified ?? write?.verified ?? null
+  return tele && 'tdpVerified' in tele ? tele.tdpVerified ?? null : write?.verified ?? null
 }
 
 /** How long the TDP controls wait before asking again when nothing said what is in force. */
 export const TDP_SEED_RETRY_MS = 2000
 
-/** The Modes card's line: who has the mode. A rule is named when one chose it — 2026-10-10, "Auto —
- *  optimizing for the app in focus" sat over a gaming mode at 25 W that a rule on Orca had chosen. */
-export function modesHint(auto: boolean, decidedBy: ModeDecision | null): string {
-  if (!auto) return 'Manual — you chose the mode'
-  const rule = decidedBy?.match ?? decidedBy?.process
-  return rule ? `Auto — the “${rule}” rule chose this mode` : 'Auto — optimizing for the app in focus'
-}
-
 export interface Shared {
   tele: Telemetry | null
   active: ModeId
-  auto: boolean
-  /** The app rule that chose the mode in force; null for the user's pick or the power default. */
-  decidedBy: ModeDecision | null
-  setAuto: (v: boolean) => void
   /** Resolves true once the daemon accepted the mode, false if POST /mode failed. */
   pickMode: (id: ModeId) => Promise<boolean>
 }

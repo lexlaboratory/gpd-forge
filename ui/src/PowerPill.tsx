@@ -1,6 +1,8 @@
 // GPD Forge UI — the power-source pill in the top bar. GPL-3.0-or-later.
 import type { Telemetry } from './types'
 import { unsampled } from './pages/shared'
+import { CrystalIcon } from './components/CrystalIcon'
+import './components/crystal.css'
 
 /**
  * AC, battery with its percentage, or — when the daemon's battery query failed — unknown.
@@ -17,19 +19,20 @@ import { unsampled } from './pages/shared'
  */
 export function PowerPill({ tele }: { tele: Telemetry | null }) {
   const never = unsampled(tele)
-  if (tele?.acKnown === false || never) {
+  if (!tele || tele.acKnown === false || never) {
     return (
       <span className="power-pill unknown" data-testid="power-source" data-state="unknown"
             title={never
-              ? 'No telemetry yet: the daemon has not read the hardware, so the power source is not known.'
-              : 'The power source could not be read. The AC/battery mode switch and the per-app rules are paused until it can.'}>
-        Power --
+              ? 'Aún no hay telemetría; se desconoce la fuente de energía.'
+              : 'No se pudo leer la fuente de energía; el cambio automático y las reglas están pausados.'}>
+        —
       </span>
     )
   }
   return (
-    <span className={`power-pill ${tele?.acConnected ? 'ac' : 'dc'}`} data-testid="power-source">
-      {tele?.acConnected ? 'AC' : `Battery ${tele?.batteryPct ?? '--'}%`}
+    <span className={`power-pill ${tele?.acConnected ? 'ac' : 'on-battery'}`} data-testid="power-source">
+      {tele.acConnected && <><CrystalIcon name="plug" size={20} />Conectado</>}
+      {tele.batteryPct != null ? <><span className={`battery-glass ${tele.acConnected ? 'is-ac' : 'is-draining'}`} aria-hidden="true"><span className="battery-level" style={{ width: `${Math.min(100, Math.max(0, tele.batteryPct))}%` }} /></span>{tele.acConnected ? '' : 'Batería '}{tele.batteryPct}%</> : !tele.acConnected ? 'Batería --%' : null}
     </span>
   )
 }

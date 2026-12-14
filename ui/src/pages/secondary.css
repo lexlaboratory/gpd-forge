@@ -1,0 +1,241 @@
+/* Glass surfaces and compact controls for the secondary views. */
+.shell .secondary-card,
+.shell .game-sheet {
+  --secondary-inset: color-mix(in srgb, var(--bg-elev) 55%, transparent);
+  --secondary-rim: color-mix(in srgb, var(--shine) 68%, var(--border-bright));
+  --secondary-action: linear-gradient(170deg, #226ceb, #073fc9 78%, #0a4bd9);
+  gap: 12px;
+}
+
+.secondary-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--border);
+}
+
+.secondary-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--secondary-rim);
+  border-radius: 12px;
+  background: linear-gradient(145deg, var(--secondary-inset), var(--accent-soft));
+  box-shadow: inset 0 1px var(--shine), 0 3px 9px #193f9320;
+}
+
+.secondary-heading-body {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
+  gap: 3px 12px;
+}
+
+.secondary-heading .card-title {
+  font-size: var(--text-lg);
+  line-height: 1.15;
+  font-weight: var(--weight-bold);
+}
+
+.secondary-heading .card-hint { line-height: var(--leading-normal); }
+
+.secondary-card .grid2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 10px;
+}
+
+.secondary-card .secondary-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.4rem), 1fr));
+  gap: 6px;
+}
+
+.secondary-card .stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
+  gap: 6px;
+}
+
+.secondary-card .fan-readouts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.shell .secondary-card .tile {
+  padding: 8px 10px;
+  gap: 4px;
+  border: 1px solid var(--secondary-rim);
+  border-radius: 12px;
+  background: var(--secondary-inset);
+  box-shadow: inset 0 1px 1px var(--shine);
+}
+
+.secondary-card .tile-value {
+  font-size: clamp(1.18rem, 4vw, 1.52rem);
+  font-weight: var(--weight-bold);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.secondary-card .tile-label {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.secondary-card .secondary-details {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  font-size: var(--text-xs);
+}
+
+.secondary-details > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.secondary-details dt { color: var(--text-dim); }
+.secondary-details dd { margin: 0; font-weight: var(--weight-semibold); }
+
+.trigger-readings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.trigger-reading {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--secondary-rim);
+  border-radius: 12px;
+  background: var(--secondary-inset);
+}
+
+.trigger-reading-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.trigger-reading .secondary-details > div:last-child { border-bottom: 0; }
+
+.secondary-diagnostic {
+  color: var(--text-dim);
+  font-size: var(--text-xs);
+}
+
+.secondary-diagnostic summary {
+  width: fit-content;
+  max-width: 100%;
+  color: var(--accent);
+  cursor: pointer;
+  line-height: 2.2;
+}
+
+.secondary-diagnostic p { margin: 4px 0; }
+
+.shell :is(.secondary-card, .game-sheet) :is(.btn, .chip-btn) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.shell :is(.secondary-card, .game-sheet) :is(.btn:not(.btn-danger, .btn-accent), .chip-btn:not(.on)) {
+  background: var(--secondary-inset);
+  border-color: var(--secondary-rim);
+  box-shadow: inset 0 1px var(--shine);
+}
+
+.shell :is(.secondary-card, .game-sheet) :is(.btn-accent, .chip-btn.on, .switch.on .switch-track) {
+  color: white;
+  border: 1px solid #4b8bff;
+  background: var(--secondary-action);
+  box-shadow: inset 0 1px 1px #ffffff80, 0 2px 5px #103fab30;
+}
+
+.shell :is(.secondary-card, .game-sheet) .switch.on .switch-thumb {
+  background: #f4f9ff;
+  box-shadow: 0 1px 3px #12399080;
+}
+
+.shell :is(.secondary-card, .game-sheet) .switch { text-align: left; }
+.shell :is(.secondary-card, .game-sheet) :is(.row, .row-end) { gap: 7px; }
+.shell :is(.secondary-card, .game-sheet) .chips { gap: 5px; }
+
+.shell :is(.secondary-card, .game-sheet) [role="radiogroup"] {
+  padding: 4px;
+  border: 1px solid var(--secondary-rim);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--bg-sunken) 42%, transparent);
+}
+
+.shell :is(.secondary-card, .game-sheet) [role="radio"] {
+  flex: 1 1 auto;
+  border-radius: 9px;
+  padding-inline: 0.65rem;
+}
+
+.shell .secondary-card .slider,
+.shell .game-sheet .sheet-field {
+  padding: 8px 10px;
+  border: 1px solid var(--secondary-rim);
+  border-radius: 12px;
+  background: var(--secondary-inset);
+}
+
+.shell .secondary-card :is(.game-card, .session-row, .alert-card) {
+  border-color: var(--secondary-rim);
+  background: var(--secondary-inset);
+  box-shadow: inset 0 1px 1px var(--shine);
+}
+
+.shell .secondary-card .game-card.open {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.secondary-card .game-card-head { flex-wrap: wrap; }
+.secondary-card .game-name { flex-basis: 100%; white-space: normal; }
+.secondary-card .game-stat-k { white-space: normal; }
+.secondary-card .game-stats { gap: 6px; }
+.secondary-card .charts { gap: 8px; }
+.secondary-card .alert-list { margin-top: 0; }
+.secondary-card .job-form { flex-wrap: wrap; }
+.secondary-card .job-input { min-width: 0; }
+.secondary-card .cap-reason { overflow-wrap: anywhere; }
+.secondary-card .cap-row > .badge { justify-self: start; }
+.secondary-card [role="alert"] { color: var(--danger); }
+.secondary-card a.btn { text-decoration: none; }
+
+.game-sheet .game-sheet-heading {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+}
+
+@media (hover: hover) {
+  .shell :is(.secondary-card, .game-sheet) :is(.btn-accent, .chip-btn.on):hover:not(:disabled) {
+    background: linear-gradient(170deg, #367cf5, #104acb 78%, #1356dc);
+  }
+  .shell :is(.secondary-card, .game-sheet) :is(.btn:not(.btn-danger, .btn-accent), .chip-btn:not(.on), .game-card:not(.open)):hover:not(:disabled) {
+    border-color: var(--border-bright);
+    background: var(--accent-soft);
+  }
+}
+
+@media (max-width: 420px) {
+  .secondary-card .secondary-metrics,
+  .secondary-card .game-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .secondary-card .game-ab { grid-template-columns: minmax(4.5rem, 1.55fr) repeat(4, minmax(0, 1fr)); }
+  .secondary-card .game-ab-mode { white-space: normal; overflow-wrap: anywhere; }
+}

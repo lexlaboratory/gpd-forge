@@ -16,7 +16,7 @@ test.describe('Overlay (QAM)', () => {
 
   // Plan F6: on battery, the charge left at the game's own recorded drain (27.5 Wh/h for 40.2 Wh).
   test('battery line counts the time left in the game in front', async ({ page }) => {
-    await expect(page.getByTestId('qam-budget')).toContainText('~1 h 28 m in this game')
+    await expect(page.getByTestId('qam-budget')).toContainText('~1 h 28 m en este juego')
   })
 
   test('mode select marks the active mode', async ({ page }) => {
@@ -33,11 +33,10 @@ test.describe('Overlay (QAM)', () => {
     await expect(val).not.toHaveText(before)
   })
 
-  test('fan and FPS chips select', async ({ page }) => {
+  test('fan switches and FPS target is unavailable', async ({ page }) => {
     await page.getByTestId('qam-fan-Quiet').click()
     await expect(page.getByTestId('qam-fan-Quiet')).toHaveClass(/on/)
-    await page.getByTestId('qam-fps-60').click()
-    await expect(page.getByTestId('qam-fps-60')).toHaveClass(/on/)
+    await expect(page.getByTestId('qam-fps-60')).toHaveCount(0)
   })
 
   test('keyboard arrow moves focus inside the panel', async ({ page }) => {
@@ -69,16 +68,18 @@ test.describe('Overlay frame rate controls', () => {
     // past with the D-pad, so it is hidden rather than disabled.
     await page.goto('/overlay.html')
 
-    await expect(page.getByText('FPS target', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('qam')).toBeVisible()
+    await expect(page.getByTestId('qam-fps-60')).toHaveCount(0)
     await expect(page.getByTestId('qam-cap-60')).toHaveCount(0)
   })
 
-  test('auto-FPS is labelled a target, and the real cap is its own row', async ({ page }) => {
+  test('only the driver cap is displayed', async ({ page }) => {
     await withFrtc(page)
     await page.goto('/overlay.html')
 
     // The renamed control. "FPS cap" is no longer the label on the auto-TDP one.
-    await expect(page.getByText('FPS target', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('qam')).toBeVisible()
+    await expect(page.getByTestId('qam-fps-60')).toHaveCount(0)
     await expect(page.getByTestId('qam-cap-60')).toBeVisible()
   })
 
@@ -127,7 +128,7 @@ test.describe('Overlay frame pacing', () => {
     await expect(pacing).toBeVisible()
     await expect(page.getByTestId('qam-pacing-graph').locator('polyline')).toHaveAttribute('points', /\d/)
     expect(served.metrics.stutters).toBe(2)
-    await expect(page.getByTestId('qam-pacing-state')).toHaveText(`Stutters: ${served.metrics.stuttersPerMin}/min`)
+    await expect(page.getByTestId('qam-pacing-state')).toHaveText(`Tirones: ${served.metrics.stuttersPerMin}/min`)
     await expect(pacing).toHaveAttribute('data-stutters', 'true')
     await expect(page.getByTestId('qam-pacing-lows'))
       .toHaveText(`1% ${Math.round(served.metrics.fps1PctLow)} · 0.1% ${Math.round(served.metrics.fps01PctLow)} fps`)
@@ -136,7 +137,7 @@ test.describe('Overlay frame pacing', () => {
   test('an even run reads as steady pacing', async ({ page }) => {
     await page.route('**/frames', frames('steady'))
     await page.goto('/overlay.html')
-    await expect(page.getByTestId('qam-pacing-state')).toHaveText('Steady pacing')
+    await expect(page.getByTestId('qam-pacing-state')).toHaveText('Ritmo estable')
     await expect(page.getByTestId('qam-pacing')).not.toHaveAttribute('data-stutters', /.*/)
   })
 

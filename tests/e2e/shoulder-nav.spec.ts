@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — LB/RB switch pages from a gamepad. GPL-3.0-or-later.
 //
 // On the handheld the sidebar is 12 entries tall (11 before the Games page); reaching Alerts from the Dashboard took ten
@@ -43,7 +44,7 @@ test.describe('Shoulder-button page switching', () => {
 
   // F1 (2026-09-25): Games sits between Profiles and Monitor, and the shoulders walk the rail's order.
   test('Games is one RB past Profiles and one LB before Monitor', async ({ page }) => {
-    await page.getByTestId('nav-profiles').click()
+    await openSection(page, 'profiles')
     await expect(page.getByTestId('page-profiles')).toBeVisible()
     await tap(page, RB)
     await expect(page.getByTestId('page-games')).toBeVisible()
@@ -57,4 +58,28 @@ test.describe('Shoulder-button page switching', () => {
     await tap(page, LB)
     await expect(page.getByTestId('page-alerts')).toBeVisible()
   })
+})
+
+test('pad adjusts a manual limit and keeps shoulders inside a dialog', async ({page}) => {
+  await installFakePad(page)
+  await page.goto('/')
+  const plus = page.getByTestId('tdp-inc')
+  await expect(plus).toBeEnabled()
+  const slider = page.getByTestId('tdp-slider')
+  await slider.focus()
+  const initial = Number(await slider.inputValue())
+  const written = page.waitForResponse(r => r.url().endsWith('/tdp') && r.request().method() === 'POST')
+  await tap(page, 15)
+  await written
+  await expect(slider).toBeFocused()
+  await expect(slider).toHaveValue(String(initial + 1))
+  await expect(plus).toBeEnabled()
+  await tap(page, 14)
+  await expect(slider).toHaveValue(String(initial))
+  await page.keyboard.press('Control+k')
+  await expect(page.getByTestId('palette')).toBeVisible()
+  await tap(page, RB)
+  await expect(page.getByTestId('page-dashboard')).toBeVisible()
+  await tap(page, 1)
+  await expect(page.getByTestId('palette')).not.toBeVisible()
 })

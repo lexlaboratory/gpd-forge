@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — AMD GPU profiles, end to end. GPL-3.0-or-later.
 //
 // The case that matters most here is the ABSENT one. The decision was that when ADLX is unavailable
@@ -10,7 +11,7 @@ import { DashboardPage } from './pages/DashboardPage'
 test.describe('AMD GPU profiles', () => {
   test('the panel is absent entirely when GPU control is unavailable', async ({ page }) => {
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-profiles').click()
+    await openSection(page, 'profiles')
 
     // Not "hidden", not "disabled" — absent.
     await expect(page.getByTestId('gpu-current')).toHaveCount(0)
@@ -41,7 +42,7 @@ test.describe('AMD GPU profiles', () => {
     })
 
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-profiles').click()
+    await openSection(page, 'profiles')
 
     const current = page.getByTestId('gpu-current')
     await expect(current).toContainText('Chill: on · 60')
@@ -58,7 +59,7 @@ test.describe('AMD GPU profiles', () => {
 
   test('the Display page offers no Radeon image controls when GPU control is unavailable', async ({ page }) => {
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-display').click()
+    await openSection(page, 'display')
     await expect(page.getByTestId('refresh-modes').or(page.getByText('Enumerating'))).toBeVisible()
     await expect(page.getByTestId('display-rsr')).toHaveCount(0)
     await expect(page.getByTestId('display-ris')).toHaveCount(0)
@@ -83,7 +84,7 @@ test.describe('AMD GPU profiles', () => {
     })
 
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-display').click()
+    await openSection(page, 'display')
     // An unsupported feature is absent, not greyed out.
     await expect(page.getByTestId('display-ris')).toHaveCount(0)
     await expect(page.getByTestId('display-rsr-sharpness')).toBeDisabled()   // off: its sharpness does nothing

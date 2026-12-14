@@ -1,3 +1,4 @@
+import { openSection } from './pages/navigation'
 // GPD Forge — the battery health card. GPL-3.0-or-later.
 //
 // The card's whole job is to be honest about a board that will not answer two of the four questions
@@ -11,7 +12,7 @@ test.describe('Battery health', () => {
     // Navigated the way the rest of the suite does, rather than by typing a hash: the app writes the
     // hash itself and a direct '/#/system' races the boot that reads it.
     await new DashboardPage(page).goto()
-    await page.getByTestId('nav-system').click()
+    await openSection(page, 'system')
     await expect(page.getByTestId('page-system')).toBeVisible()
   })
 

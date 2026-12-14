@@ -1,5 +1,6 @@
+import { SecondaryFrame } from './SecondaryFrame'
 import { useEffect, useState } from 'react'
-import { Frame } from '../components'
+import { Badge } from '../components'
 
 interface TriggerValue { value: number; max: number | null }
 type PadState = 'none' | 'unsupported' | 'standard'
@@ -40,22 +41,33 @@ export function TriggerDiagnostics() {
   }, [])
 
   const pct = (value: number) => `${Math.round(value * 100)}%`
-  const row = (name: string, id: string, trigger: TriggerValue) => (
-    <div className="grid2" data-testid={id}>
-      <span>{name}</span>
-      <span>Live: {padState === 'standard' ? pct(trigger.value) : '--'}</span>
-      <span>Maximum observed: {trigger.max == null ? '--' : pct(trigger.max)}</span>
-      <span>{padState !== 'standard' ? 'Unknown' : trigger.value > 0.05 ? 'Hold' : 'Released'}</span>
-    </div>
-  )
+  const row = (name: string, id: string, trigger: TriggerValue) => {
+    const pressed = padState === 'standard' && trigger.value > 0.05
+    return (
+      <div className="trigger-reading" data-testid={id}>
+        <div className="trigger-reading-head">
+          <strong>{name}</strong>
+          <Badge tone={pressed ? 'ok' : 'muted'}>
+            {padState !== 'standard' ? 'Sin lectura' : pressed ? 'Pulsado' : 'Suelto'}
+          </Badge>
+        </div>
+        <dl className="secondary-details">
+          <div><dt>Lectura actual</dt><dd>{padState === 'standard' ? pct(trigger.value) : '--'}</dd></div>
+          <div><dt>Máximo</dt><dd>{trigger.max == null ? '--' : pct(trigger.max)}</dd></div>
+        </dl>
+      </div>
+    )
+  }
 
   return (
-    <Frame title="Trigger diagnostics" hint="Read-only live input from standard-mapped controllers." testid="trigger-diagnostics">
-      {padState === 'none' && <p className="muted" role="status">No controller detected</p>}
-      {padState === 'unsupported' && <p className="muted" role="status">Controller mapping unsupported; L2/R2 values are unavailable.</p>}
-      {row('L2', 'trigger-left', left)}
-      {row('R2', 'trigger-right', right)}
-      <p className="muted">Press and hold L2 or R2, then release to see its live value and maximum observed. Only standard controller mapping is supported. This panel is read-only.</p>
-    </Frame>
+    <SecondaryFrame icon="games" title="Diagnóstico de gatillos" hint="Lecturas en directo de mandos con asignación estándar." testid="trigger-diagnostics">
+      {padState === 'none' && <p className="muted" role="status">No se detectó un mando</p>}
+      {padState === 'unsupported' && <p className="muted" role="status">La asignación de este mando es incompatible con la lectura de L2 y R2.</p>}
+      <div className="trigger-readings">
+        {row('L2', 'trigger-left', left)}
+        {row('R2', 'trigger-right', right)}
+      </div>
+      <p className="muted">Mantén pulsado L2 o R2 y suéltalo para comprobar su recorrido y el máximo registrado.</p>
+    </SecondaryFrame>
   )
 }

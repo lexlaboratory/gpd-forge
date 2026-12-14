@@ -29,7 +29,8 @@ const longKeepAlive: Plugin = {
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [react(), longKeepAlive],
-  server: { port: 5188, strictPort: true },
+  // Rust build tools lock generated executables on Windows. Watching them can kill Vite.
+  server: { port: 5188, strictPort: true, watch: { ignored: ['**/src-tauri/target/**'] } },
   preview: { port: 4173, strictPort: true },
   build: {
     outDir: 'dist',
