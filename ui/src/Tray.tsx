@@ -10,7 +10,7 @@ import './tokens.css'
 import './tray.css'
 import { PowerMeter } from './PowerMeter'
 
-type Action = 'open' | 'quick' | 'quit' | 'hide'
+type Action = 'settings' | 'open' | 'quick' | 'quit' | 'hide'
 declare global {
   interface Window { __forgeTray?: { visible?: boolean; action(name: Action): void } }
 }
@@ -118,7 +118,8 @@ function Tray() {
 
   if (!session) return null
   return <main key={session}>
-    <header><img src="/logo.svg" alt="" />GPD Forge<span data-band={data?.heat.band} title={data?.heat.title}>{data?.heat.label ?? status}</span></header>
+    <header><button className="icon-settings" aria-label="Configurar icono de bandeja" title="Icono inteligente"
+      disabled={!shell} onClick={()=>window.__forgeTray?.action('settings')}><CrystalIcon name="settings" size={24}/></button>GPD Forge<span data-band={data?.heat.band} title={data?.heat.title}>{data?.heat.label ?? status}</span></header>
     <section className="sensors">
       <div><CrystalIcon name="temp" /> CPU<strong>{reading(tele?.cpuTempC)} <small>°C</small></strong></div>
       <PowerMeter compact tele={tele} />

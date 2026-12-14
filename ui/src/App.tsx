@@ -20,6 +20,7 @@ import { CommandPalette } from './CommandPalette'
 import { CrystalIcon } from './components/CrystalIcon'
 import { PowerPill } from './PowerPill'
 import { MotionPage } from './motion/MotionPage'
+import { useSmartTray } from './smart/state'
 import { SwitchNotice } from './SwitchNotice'
 
 // Preserve the established shoulder-button order, including LB from Inicio to Alertas.
@@ -115,8 +116,10 @@ export function App() {
 
   useEffect(() => {
     let alive = true
-    const tick = () =>
-      getTelemetry()
+    let lastStart = 0
+    const tick = () => {
+      lastStart = Date.now()
+      return getTelemetry()
         .then((t) => { if (alive) { setTele(t); setConnected(true); setLastError(null) } })
         .catch((e: unknown) => {
           if (!alive) return
@@ -125,9 +128,12 @@ export function App() {
           // surface the message verbatim — enough to tell a port-down from a CORS preflight failure.
           setLastError(e instanceof Error ? e.message : String(e))
         })
+    }
+    const resume = () => { if (Date.now() - lastStart >= 1500) void tick() }
+    window.addEventListener('forge-tray-poll',resume)
     tick()
     const id = setInterval(tick, 1000)
-    return () => { alive = false; clearInterval(id) }
+    return () => { alive = false; clearInterval(id);window.removeEventListener('forge-tray-poll',resume) }
   }, [])
 
   // A GET /mode answer is only taken if no pick happened since it was asked, and none is
@@ -189,6 +195,25 @@ export function App() {
       .finally(() => { picksInFlight.current -= 1 })
   }
   const shared: Shared = { tele: connected ? tele : null, active, pickMode }
+  useSmartTray(shared.tele, active, !!activeProfile?.active)
+  useEffect(() => {
+    let pending = 0
+    const open = () => {
+      setPage('settings')
+      let attempts = 0
+      const focus = () => {
+        const panel = document.getElementById('smart-icon-settings')
+        if (panel) {
+          panel.focus({preventScroll:true})
+          panel.scrollIntoView({block:'center'})
+        } else if (++attempts < 30) pending = requestAnimationFrame(focus)
+      }
+      cancelAnimationFrame(pending)
+      pending = requestAnimationFrame(focus)
+    }
+    window.addEventListener('forge-icon-settings',open)
+    return () => { cancelAnimationFrame(pending); window.removeEventListener('forge-icon-settings',open) }
+  },[setPage])
   const connLabel = connected ? 'Live' : 'Offline'
   const activeMode = MODES.find((m) => m.id === active)
   // Since 2026-09-24 the daemon answers GET /telemetry from its sampler's cache. Before, a hung

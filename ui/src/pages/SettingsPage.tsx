@@ -1,5 +1,6 @@
 // GPD Forge UI — Settings page. GPL-3.0-or-later.
 import { SecondaryFrame } from './SecondaryFrame'
+import { SmartSettings } from '../smart/SmartSettings'
 import { useEffect, useState } from 'react'
 import { Icon, Toggle, Segmented, Readout } from '../components'
 import { useDensity } from '../hooks/useDensity'
@@ -39,6 +40,7 @@ export function SettingsPage({ theme, setTheme, textScale, setTextScale }: {
         <p className="muted">
           El modo automático amplía los controles al usar un mando o la pantalla táctil y los compacta al usar el ratón.
         </p>
+        <SmartSettings />
       </SecondaryFrame>
       <PowerSourceCard />
       <GuardianCard />

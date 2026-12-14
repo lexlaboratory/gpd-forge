@@ -43,9 +43,19 @@ pub fn on_event(app: &AppHandle, event: &WindowEvent) {
 #[serde(rename_all = "lowercase")]
 pub enum Action {
     Open,
+    Settings,
     Quick,
     Quit,
     Hide,
+}
+
+pub fn open_settings(app: &AppHandle) {
+    super::show_main_window(app);
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.eval(
+            "location.hash='settings'; window.dispatchEvent(new Event('forge-icon-settings'));",
+        );
+    }
 }
 
 #[tauri::command]
@@ -57,6 +67,7 @@ pub async fn tray_action(window: WebviewWindow, name: Action) -> Result<(), Stri
     let app = window.app_handle();
     match name {
         Action::Open => super::show_main_window(app),
+        Action::Settings => open_settings(app),
         Action::Quick => super::quick_panel::toggle(app.clone()),
         Action::Quit => app.exit(0),
         Action::Hide => (),
@@ -119,7 +130,7 @@ fn show_window(app: &AppHandle, cursor: PhysicalPosition<f64>) -> tauri::Result<
 }
 
 // Prefer the area above/left of the pointer. Flip at the opposite edge.
-fn axis(cursor: f64, start: i32, length: u32, logical: f64, scale: f64) -> (i32, u32) {
+pub(super) fn axis(cursor: f64, start: i32, length: u32, logical: f64, scale: f64) -> (i32, u32) {
     let gap = (8. * scale).round().min((length / 2) as f64);
     let size = (logical * scale).round().min(length as f64 - 2. * gap);
     let min = start as f64 + gap;

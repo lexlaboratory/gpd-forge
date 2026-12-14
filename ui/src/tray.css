@@ -37,7 +37,7 @@ main {
 }
 header, button, .tdp, .profiles div { display:flex; align-items:center; gap:7px }
 header { font:700 19px var(--font-display); letter-spacing:-.4px }
-header img { width:32px }
+header .icon-settings { width:34px; height:34px; border-radius:11px }
 header span {
   margin-left:auto; display:flex; align-items:center; gap:6px; padding:4px 9px; background:var(--glass);
   color:var(--muted); border-radius:20px; font:650 12px var(--font-body); letter-spacing:0;

@@ -8,6 +8,17 @@ La etiqueta indica el estado leído del servicio. Si interviene el guardián, lo
 
 ## Menú de bandeja de Windows
 
+Pasa el cursor sobre el icono para ver el perfil, la temperatura, el límite de TDP, el consumo y las revoluciones del ventilador. Si el icono está oculto, abre primero la flecha de la bandeja de Windows. Mientras el cliente esté en ejecución, el icono sigue leyendo datos aunque cierres la ventana principal.
+
+Desde el engranaje del menú, abre **Preferencias → Apariencia → Icono inteligente**. Puedes desactivar el resumen y las animaciones por separado.
+
+- **Contextual** muestra a Nilo en el escritorio, la temperatura al jugar o si está alta y el anillo durante tres segundos al cambiar el TDP verificado. La intervención del guardián tiene prioridad. Este ajuste sólo cambia la representación visual.
+- **Nilo** cambia de expresión y color según la actividad y el estado térmico.
+- **Pulso** muestra temperatura de CPU, consumo, TDP, FPS o batería. Elige una cifra fija o alterna cada cinco segundos. La línea inferior indica el estado térmico.
+- **Núcleo** representa el límite de TDP verificado sobre una escala de 40 W. El anillo toma el color del perfil salvo avisos de temperatura o protección.
+
+El gris y los guiones señalan lecturas no disponibles. El TDP y el consumo son valores distintos.
+
 Haz un clic izquierdo o derecho sobre el icono del cliente de escritorio. Windows usa el intervalo configurado para distinguir un clic izquierdo de dos. **Potencia** muestra el consumo del paquete con una décima de vatio. Tócala para alternar con la media desde que abriste el menú, hasta 60 segundos. **TDP** muestra el límite leído. El menú permite ajustar el TDP un vatio por pulsación o seleccionar Eco, Juego eco, Equilibrado o Turbo. La temperatura y las RPM se actualizan al abrir el menú. Mientras está oculto deja de solicitar datos. Los accesos rápidos se bloquean al intervenir el guardián, perder comunicación o quedar obsoleta la lectura. Los pasos de TDP requieren una lectura verificada. El límite real también depende del servicio.
 
 Escape y un clic fuera ocultan el menú. Para mostrar la ventana principal, selecciona **Abrir consola** o haz doble clic izquierdo sobre el icono. **Salir** cierra el cliente y deja activo el servicio. Si Windows no permite crear la ventana de bandeja, se intenta mostrar el menú nativo. La bandeja opcional del notificador de PowerShell es independiente y conserva su menú clásico.

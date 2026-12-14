@@ -1,0 +1,71 @@
+#smart-icon-settings {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:7px;
+  border-top:1px solid var(--border); padding-top:14px; scroll-margin-top:6rem;
+  container:smart-options / inline-size;
+}
+#smart-icon-settings:focus-visible {outline:2px solid var(--accent);outline-offset:5px;border-radius:10px}
+#smart-icon-settings h3 {margin:0 0 4px; font-size:var(--text-lg)}
+#smart-icon-settings .muted {margin:0; line-height:1.4}
+#smart-icon-settings .switch {min-height:44px;line-height:1.3}
+.smart-styles {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px}
+.smart-styles button {
+  display:grid; justify-items:center; align-content:center; gap:4px;
+  min-width:0; min-height:86px; padding:6px 0;
+  font:600 var(--text-xs) var(--font-body); color:var(--text);
+  border:1px solid var(--border-bright); border-radius:14px;
+  background:linear-gradient(150deg,#abc5ff19,#6088ff0a),var(--secondary-inset);
+  box-shadow:inset 0 1px 2px var(--shine); cursor:pointer;
+}
+.smart-styles button:hover {border-color:var(--accent)}
+.smart-styles button[aria-pressed=true] {
+  color:white; border-color:#4bb4ff; background:linear-gradient(140deg,#175dd2,#123eaa);
+  box-shadow:inset 0 1px 4px #b3eaff88,0 2px 10px #005aff33;
+}
+.smart-sample {display:flex;align-items:center;justify-content:center;height:46px}
+.smart-sample canvas {display:block;width:44px;height:44px;filter:drop-shadow(0 2px 4px #00154135)}
+.smart-sample canvas:not(:only-child) {width:30px;height:30px}
+.smart-sample canvas:nth-child(2) {z-index:1;margin:0 -10px;width:39px;height:39px}
+.smart-metric {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:var(--text-sm)}
+.smart-metric select {
+  max-width:100%;min-height:44px;padding:4px 10px;border-radius:12px;
+  font:inherit;color:var(--text);border:1px solid var(--border-bright);background:var(--bg-elev);
+}
+.smart-metric select:disabled {opacity:.64}
+@container smart-options (max-width:26rem) {
+  .smart-styles {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+.peek-body {background:transparent; margin:0; padding:3px; overflow:hidden; font:14px var(--font-body)}
+.smart-peek {
+  box-sizing:border-box; height:calc(100vh - 6px); display:flex; flex-direction:column;
+  padding:12px 15px; border-radius:22px; border:1px solid #92cdff8c; color:#f3f9ff;
+  --peek-detail:#bcd6fc; --peek-line:#aad4ff3b;
+  background:radial-gradient(ellipse at 14% -15%,#2561b2a1,transparent 57%),
+    linear-gradient(150deg,#132f59fc,#081a39fc 78%,#103365fc);
+  box-shadow:inset 0 1px 3px #ffffff47,0 2px 4px #051b4933;
+}
+:root[data-theme=light] .smart-peek {
+  background:radial-gradient(ellipse at 18% 0%,#b7f1ff,transparent 52%),linear-gradient(140deg,#fffffffc,#d6e7fffc);
+  color:#10254e; border-color:#ffffffda; --peek-detail:#355177; --peek-line:#5c8dc354;
+}
+.smart-peek header,.smart-peek dl>div,.smart-peek dt,.smart-peek footer,.smart-peek footer span {
+  display:flex; align-items:center; gap:8px;
+}
+.smart-peek header {gap:12px; padding-bottom:10px; border-bottom:1px solid var(--peek-line)}
+.smart-peek header canvas {width:46px;height:46px;filter:drop-shadow(0 3px 5px #02183955)}
+.smart-peek strong {display:block;font:700 21px/1.2 var(--font-display);letter-spacing:-.03em}
+.smart-peek header span {font-size:13px;font-weight:600;color:var(--peek-detail)}
+.smart-peek dl {display:grid;flex:1;margin:5px 0}
+.smart-peek dl>div,.smart-peek footer {justify-content:space-between}
+.smart-peek dt {font-weight:550;color:var(--peek-detail)}
+.smart-peek dd {margin:0;font:650 19px var(--font-display);font-variant-numeric:tabular-nums}
+.smart-peek footer {border-top:1px solid var(--peek-line);padding-top:8px;font-weight:600;font-size:12px;line-height:1.15}
+.smart-peek i {width:8px;height:8px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 1px #143d5d50}
+.smart-peek footer span:last-child {color:var(--peek-detail);text-align:right}
+@media(prefers-reduced-motion:no-preference) {
+  .smart-sample {transition:transform .18s cubic-bezier(.23,1,.32,1)}
+  .smart-styles button:is(:hover,:focus-visible) .smart-sample {transform:translateY(-2px) scale(1.06)}
+  .smart-styles button:active .smart-sample {transform:scale(.95)}
+  .smart-peek {animation:peek-rise .18s cubic-bezier(.23,1,.32,1)}
+}
+@keyframes peek-rise {from {opacity:.3;transform:translateY(6px) scale(.97)}}

@@ -30,6 +30,7 @@ mod motion;
 #[cfg(windows)]
 mod notice;
 mod quick_panel;
+mod smart_tray;
 mod tray_click;
 mod tray_popup;
 
@@ -194,6 +195,7 @@ fn shown(window: &tauri::WebviewWindow) -> bool {
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            smart_tray::smart_icon,
             motion::motion_sample,
             #[cfg(windows)]
             input::input_mode,
@@ -252,10 +254,10 @@ fn main() {
                 }
             }
 
-            // 2b) The tray icon. This is what makes closing-to-hide honest rather than a
-            // disappearing act: there is always a visible way back, and the tooltip states the
-            // thing users get wrong — that the daemon keeps working with the window closed.
+            // 2b) The tray icon remains reachable while the console is hidden.
             let show = MenuItem::with_id(app, "show", "Abrir consola", true, None::<&str>)?;
+            let settings =
+                MenuItem::with_id(app, "settings", "Icono inteligente", true, None::<&str>)?;
             let quit = MenuItem::with_id(
                 app,
                 "quit",
@@ -270,7 +272,7 @@ fn main() {
                 true,
                 None::<&str>,
             )?;
-            let menu = Menu::with_items(app, &[&show, &quick, &quit])?;
+            let menu = Menu::with_items(app, &[&show, &quick, &settings, &quit])?;
             #[cfg(windows)]
             quick_panel::listen(app.handle().clone());
             #[cfg(windows)]
@@ -279,22 +281,26 @@ fn main() {
                 input::listen(app.handle().clone());
             }
 
-            let tray = TrayIconBuilder::with_id("gpd-forge-tray")
-                .icon(app.default_window_icon().expect("bundled icon").clone())
-                .tooltip("GPD Forge · El servicio funciona aunque cierres la ventana");
+            smart_tray::watch(app.handle().clone());
+            let tray = TrayIconBuilder::with_id(smart_tray::ID)
+                .icon(app.default_window_icon().expect("bundled icon").clone());
             // Windows opens any attached native menu automatically on right-click.
             // Keep it detached and pop it up only if the webview cannot open.
             #[cfg(not(windows))]
-            let tray = tray.menu(&menu);
+            let tray = tray.menu(&menu).tooltip("GPD Forge");
             let clicks = std::sync::Arc::new(tray_click::Clicks::default());
             tray.show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => show_main_window(app),
+                    "settings" => tray_popup::open_settings(app),
                     "quick" => quick_panel::toggle(app.clone()),
                     "quit" => app.exit(0),
                     _ => {}
                 })
                 .on_tray_icon_event(move |tray, event| {
+                    tray.app_handle()
+                        .state::<smart_tray::Controller>()
+                        .handle(&event);
                     clicks.handle(tray.app_handle(), event, &menu);
                 })
                 .build(app)?;

@@ -78,7 +78,7 @@ export const getGpuClock = () => json<GpuClockInfo>('/gpu/clock')
 export const setGpuClock = (mhz: number) => json<GpuClockInfo>('/gpu/clock', post({ mhz }))
 export const setTdp = (stapmW: number) => json<TdpResult>('/tdp', post({ stapmW }))
 // The last write and the manual override in force — what the TDP controls open on.
-export const getTdp = () => json<TdpInfo>('/tdp')
+export const getTdp = () => json<TdpInfo>('/tdp', { signal: AbortSignal.timeout(4000) })
 export const getJobs = () => json<Job[]>('/jobs')
 export const createJob = (cmd: string, constraints?: Job['constraints']) =>
   json<{ id: string; status: Job['status'] }>('/jobs', post({ cmd, constraints }))

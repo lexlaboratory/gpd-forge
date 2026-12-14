@@ -68,7 +68,7 @@ test('tray verifies steps and mode, handles native actions', async ({ page }) =>
   await button('Turbo').click()
   await expect(button('Turbo')).toHaveAttribute('aria-pressed', 'true')
   expect(posts).toEqual([{ stapmW: 19 }, { stapmW: 18 }, { name: 'gaming' }])
-  for (const [label, action] of [['Abrir consola', 'open'], ['Panel rápido', 'quick'], ['Salir', 'quit']]) {
+  for (const [label, action] of [['Configurar icono de bandeja', 'settings'], ['Abrir consola', 'open'], ['Panel rápido', 'quick'], ['Salir', 'quit']]) {
     await button(label).click()
     await expect(page).toHaveTitle(action)
   }
