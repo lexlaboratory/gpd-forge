@@ -58,6 +58,11 @@ try {
     [IO.File]::AppendAllText((Join-Path $outputRoot $slot),($raw | ConvertTo-Json -Depth 8 -Compress)+[char]10)
   }
   [IO.File]::AppendAllText((Join-Path $outputRoot 'slot-01.jsonl'),'{')
+  # WMI supplies a UInt32 before the JSON round trip normalizes it.
+  $raw.battery.readings[0].voltageMv=[uint32]13093
+  if((Convert-ForgeSample $raw -Raw).voltageMv -ne 13093){throw 'lost live WMI voltage'}
+  $raw.battery.readings[0].voltageMv='13093'
+  if($null -ne (Convert-ForgeSample $raw -Raw).voltageMv){throw 'accepted untyped voltage'}
   $raw.capturedUtc=$now.AddMilliseconds(-1).UtcDateTime.ToString('o')
   [IO.File]::WriteAllText((Join-Path $outputRoot 'slot-12.jsonl'),($raw | ConvertTo-Json -Depth 8 -Compress)+[char]10)
   $history=Read-ForgeHistory $bootAt

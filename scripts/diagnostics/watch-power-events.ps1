@@ -102,6 +102,7 @@ function Convert-ForgeSample($Row,[switch]$Raw) {
   if ($Row.ac -is [bool]) {$clean.ac=$Row.ac}
   foreach ($key in 'cpuC','gpuC','watts','rpm','voltageMv','batteryPct','tdp') {
     $v=$Row.$key
+    if ($key -eq 'voltageMv' -and $v -is [uint32]) { $v=[long]$v }
     $clean[$key]=$null
     if (($v -is [int] -or $v -is [long] -or $v -is [double] -or $v -is [decimal]) -and
         ![double]::IsNaN($v) -and ![double]::IsInfinity($v)) { $clean[$key]=$v }
