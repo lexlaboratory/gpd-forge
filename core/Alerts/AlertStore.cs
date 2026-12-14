@@ -8,6 +8,7 @@ public sealed class AlertStore
     private readonly object gate = new();
     private readonly string filePath;
     private readonly IAlertClock clock;
+    internal IAlertClock Clock => clock;
     private readonly int maxEvents;
     private readonly TimeSpan retention;
     private readonly TimeSpan coalesceWindow;
@@ -61,7 +62,7 @@ public sealed class AlertStore
     /// so a repeat of an alert that is still open updates it (count, last-seen, latest reading)
     /// instead of adding another row — one continuous phenomenon, one alert.
     /// </summary>
-    public AlertEvent Publish(AlertCategory category, AlertSeverity severity, string title, string message, string? technicalData = null, string? dedupeKey = null)
+    public AlertEvent Publish(AlertCategory category, AlertSeverity severity, string title, string message, string? technicalData = null, string? dedupeKey = null, Guid? episodeId = null)
     {
         if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         if (!Enum.IsDefined(severity)) throw new ArgumentOutOfRangeException(nameof(severity));
@@ -74,6 +75,7 @@ public sealed class AlertStore
             var now = clock.UtcNow;
             // `events` is kept newest-first by Trim, so the first hit is the most recent occurrence.
             var index = events.FindIndex(x => !x.Acknowledged
+                && x.EpisodeId == episodeId
                 && now >= x.LastSeenUtc && now - x.LastSeenUtc <= coalesceWindow
                 && IsSameOccurrence(x, category, severity, title, message, key));
             if (index >= 0)
@@ -90,7 +92,7 @@ public sealed class AlertStore
                 return merged;
             }
 
-            var item = new AlertEvent(Guid.NewGuid(), now, severity, category, title, message, technicalData, false, key, 1, now);
+            var item = new AlertEvent(Guid.NewGuid(), now, severity, category, title, message, technicalData, false, key, 1, now, episodeId);
             events.Add(item);
             TrimAndPersist();
             return item;

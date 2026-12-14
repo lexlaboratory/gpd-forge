@@ -1,8 +1,8 @@
 // GPD Forge — compact manual controls. GPL-3.0-or-later.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import type { AiInfo, InferenceHold, ModeId, PowerSourceConfig, TuneGoal, TunerInfo } from '../types'
+import type { AiInfo, Guardian, InferenceHold, ModeId, PowerSourceConfig, TuneGoal, TunerInfo } from '../types'
 import {
-  setTdp, getTdp, getAi, setAntiStandby, getTuner, startTuner,
+  setTdp, getTdp, getAi, getGuardian, setAntiStandby, getTuner, startTuner,
   getPowerSource, setPowerSource, getFanInfo, setFixedFan, getGpu, getGpuClock, setFrameCap,
 } from '../api'
 import { Button, Frame, Readout, Segmented, Slider, Toggle, type Tone } from '../components'
@@ -14,6 +14,24 @@ import { AdvisorCard } from '../AdvisorCard'
 import { reading, staleSeconds, unsampled, tdpInForce, tdpVerifiedNow, type Shared, type TdpWrite } from './shared'
 import { BatteryBudgetCard } from './SystemPage'
 import './dashboard.css'
+import './cpu-band.css'
+
+function cpuBand(c: number | null, guardian: Guardian | null) {
+  if (c == null) return { band: 'unknown', label: 'Sin datos', title: 'Sin lectura reciente de temperatura' }
+  const configured = guardian && Number.isFinite(guardian.tempThrottleC) && Number.isFinite(guardian.tempCriticalC)
+    && guardian.tempThrottleC < guardian.tempCriticalC
+  const high = configured ? guardian.tempThrottleC : 90
+  const critical = configured ? guardian.tempCriticalC : 96
+  // Only the upper two boundaries come from GuardianEvaluator. Warm is a visual cue.
+  const warm = high - 10
+  const title = `Lectura interna de la CPU, no de la carcasa${configured ? '' : ' (referencias predeterminadas)'}. `
+    + `Tibia desde ${warm} °C, alta desde ${high} °C y crítica desde ${critical} °C. `
+    + 'El color no indica si la protección está actuando.'
+  if (c >= critical) return { band: 'critical', label: 'Crítica', title }
+  if (c >= high) return { band: 'high', label: 'Alta', title }
+  if (c >= warm) return { band: 'warm', label: 'Tibia', title }
+  return { band: 'normal', label: 'Normal', title }
+}
 
 const MAX_TDP_W = 40
 const MAX_CPU_C = 100
@@ -155,6 +173,9 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
   useEffect(() => { setWrite(null) }, [active])
   const verified = tdpInfo?.verified === true && tdpInForce(tdpInfo) != null && !tdpPending && tdpVerifiedNow(tele, write)
   const fresh = tele && staleSeconds(tele) == null && !unsampled(tele) ? tele : null
+  const [guardian] = useReading(getGuardian, 15000, revision, busy)
+  const cpu = Number.isFinite(fresh?.cpuTempC) ? fresh!.cpuTempC : null
+  const { band, label, title } = cpuBand(cpu, guardian)
   const locked = busy || !fresh
   const rpm = fresh?.fanRpm
   const status = fan?.status
@@ -179,9 +200,9 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
   return (
     <div className="dc">
       <section className="dc-glass dc-hero" aria-label="Telemetría">
-        <div data-testid="stat-cpu" data-tone={tempTone(fresh?.cpuTempC ?? null)}>
-          <span><CrystalIcon name="cpu" size={21} />CPU</span>
-          <strong>{reading(fresh?.cpuTempC)}<small> °C</small></strong>
+        <div data-testid="stat-cpu" data-cpu-band={band} title={title}>
+          <span><CrystalIcon name="cpu" size={21} />CPU <b>{label}</b></span>
+          <strong>{reading(cpu)}<small> °C</small></strong>
         </div>
         <div data-testid="stat-pkg">
           <span><CrystalIcon name="bolt" size={21} />Potencia</span>

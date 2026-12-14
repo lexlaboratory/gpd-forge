@@ -1,10 +1,11 @@
-// GPD Forge UI — Alerts page (alert center). GPL-3.0-or-later.
-import { SecondaryFrame } from './SecondaryFrame'
-import { useEffect, useState } from 'react'
-import type { AlertEvent } from '../types'
+// GPD Forge UI — Alerts page. GPL-3.0-or-later.
+import { useEffect, useRef, useState } from 'react'
+import type { ActiveAlert, AlertEvent } from '../types'
 import { getAlerts, acknowledgeAlert, acknowledgeAllAlerts, deleteAlert } from '../api'
 import { Segmented, Button, Badge } from '../components'
 import type { Tone } from '../components'
+import { SecondaryFrame } from './SecondaryFrame'
+import './alerts.css'
 
 const FILTERS = [
   { id: 'all', label: 'Todas' },
@@ -13,60 +14,110 @@ const FILTERS = [
   { id: 'critica', label: 'Crítica' },
 ] as const
 type FilterId = typeof FILTERS[number]['id']
-
 const TONES: Record<string, Tone> = { critica: 'danger', aviso: 'warn', info: 'info' }
+const labels = {
+  thermal: 'Temperatura elevada', battery: 'Batería baja',
+  control: 'Límite de potencia sin verificar', sensor: 'Sensor de CPU sin lectura',
+}
+const sev = (a: AlertEvent) => String(a.severity ?? '').toLowerCase()
+const time = (utc: string) => new Date(utc).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'medium' })
 
-export function AlertsPage({ onChanged }: { onChanged?: () => void }) {
+function LiveConditions({ active }: { active: ActiveAlert[] | null }) {
+  return <div className="live-conditions" data-testid="live-conditions" role="status">
+    {!active ? 'Estado actual no disponible. Comprueba el guardián y la conexión.' : !active.length ? 'Sin alertas activas' :
+      active.map(a => <div key={a.episodeId}>
+        <Badge tone={a.severity === 'Critica' ? 'danger' : 'warn'}>{a.severity === 'Critica' ? 'Crítica' : 'Aviso'}</Badge>
+        <strong>{labels[a.key] ?? 'Alerta del guardián'}</strong>
+        <small>Desde {time(a.sinceUtc)}</small>
+      </div>)}
+  </div>
+}
+
+// A legacy event has no reliable episode boundary. Never infer one from nearby dates.
+function episodes(items: AlertEvent[]) {
+  const groups = new Map<string, AlertEvent[]>()
+  for (const item of items) {
+    const id = item.episodeId ?? item.id
+    const group = groups.get(id)
+    if (group) group.push(item)
+    else groups.set(id, [item])
+  }
+  return [...groups.values()]
+}
+
+export function AlertsPage({ active }: { active: ActiveAlert[] | null }) {
   const [items, setItems] = useState<AlertEvent[]>([])
   const [filter, setFilter] = useState<FilterId>('all')
   const [loading, setLoading] = useState(true)
-  const load = () => getAlerts(false, 500).then((r) => setItems(r.alerts)).catch(() => {}).finally(() => setLoading(false))
-  useEffect(() => { load() }, [])
-  // Never assume the wire type. `severity` is a C# enum on the daemon side, and when it went out as
-  // an ordinal instead of a name, calling .toLowerCase() on it threw during render and took the
-  // whole app down with it. The daemon now sends names (JsonStringEnumConverter in Program.cs);
-  // this keeps a future contract slip from being fatal a second time.
-  const sev = (a: AlertEvent) => String(a.severity ?? '').toLowerCase()
-  const visible = filter === 'all' ? items : items.filter((x) => sev(x) === filter)
-  const ack = async (id: string) => { await acknowledgeAlert(id).catch(() => {}); await load(); onChanged?.() }
-  const ackAll = async () => { await acknowledgeAllAlerts().catch(() => {}); await load(); onChanged?.() }
-  const remove = async (id: string) => { await deleteAlert(id).catch(() => {}); await load(); onChanged?.() }
-  return (
-    <div className="alerts-page">
-      <SecondaryFrame icon="alerts" title="Centro de alertas">
-        <div className="row">
-          <Segmented options={FILTERS} value={filter} onChange={setFilter} label="Filtrar por gravedad" />
-          <Button variant="ghost" onClick={ackAll} disabled={!items.some((x) => !x.acknowledged)}>Marcar todas como leídas</Button>
-        </div>
-        {loading && <p className="muted">Cargando alertas…</p>}
-        {!loading && visible.length === 0 && <p className="muted" data-testid="alerts-empty">No hay alertas para este filtro.</p>}
-        <div className="alert-list" aria-live="polite">
-          {visible.map((a) => <article key={a.id} className={`alert-card alert-${sev(a)} ${a.acknowledged ? 'read' : 'unread'}`}>
-            <div className="alert-card-head">
-              {/* Tone comes from the same normalised string as the border colour, so a severity the
-                  daemon has never sent degrades to a neutral pill instead of a wrong one. */}
-              <Badge tone={TONES[sev(a)] ?? 'muted'}>{FILTERS.find((f) => f.id === sev(a))?.label ?? 'Sin clasificar'}</Badge>
-              {/* The daemon coalesces a continuous condition into one alert with a count. Showing
-                  it is the point: one row saying "x62" is readable, sixty identical rows were not.
-                  Optional because an older daemon omits the field entirely. */}
-              {(a.count ?? 1) > 1 && (
-                <Badge tone="muted" testid={`alert-count-${a.id}`}>&times;{a.count}</Badge>
-              )}
-              <span className="muted">
-                {/* First seen, then last — the span is what tells you if it is still happening. */}
-                {new Date(a.timestampUtc).toLocaleString('es-MX')}
-                {a.lastSeenUtc && (a.count ?? 1) > 1 && ` → ${new Date(a.lastSeenUtc).toLocaleTimeString('es-MX')}`}
-              </span>
-            </div>
-            <h3>{a.title}</h3><p>{a.message}</p>
-            {a.technicalData && <details><summary>Detalles técnicos</summary><pre>{a.technicalData}</pre></details>}
-            <div className="row-end">
-              {!a.acknowledged && <Button variant="ghost" onClick={() => ack(a.id)}>Marcar como leída</Button>}
-              <Button variant="ghost" onClick={() => remove(a.id)}>Eliminar</Button>
-            </div>
-          </article>)}
-        </div>
-      </SecondaryFrame>
+  const [error, setError] = useState(false)
+  const [actionError, setActionError] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const request = useRef(0)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const id = ++request.current
+    async function refresh() {
+      const result = await getAlerts(false, 500).catch(() => null)
+      if (request.current !== id) return
+      if (result) setItems(result.alerts)
+      setError(!result)
+      setLoading(false)
+      timer = setTimeout(refresh, 5000)
+    }
+    void refresh()
+    return () => { request.current++; clearTimeout(timer) }
+  }, [revision])
+  async function update(action: () => Promise<unknown>) {
+    try { await action(); setActionError(false) }
+    catch { setActionError(true) }
+    setRevision(n => n + 1)
+  }
+  const visible = episodes(items).filter(group => filter === 'all' || group.some(x => sev(x) === filter))
+  function record(a: AlertEvent) {
+    return <div className="alert-record" key={a.id}>
+      <h3>{a.title}</h3><p>{a.message}</p>
+      {a.episodeId && <small className="muted">{time(a.timestampUtc)} · {a.severity} · ×{a.count ?? 1}</small>}
+      {a.technicalData && <details><summary>Detalles técnicos</summary><pre>{a.technicalData}</pre></details>}
+      <div className="row-end">
+        {!a.acknowledged && <Button variant="ghost" onClick={() => update(() => acknowledgeAlert(a.id))}>Marcar como leída</Button>}
+        <Button variant="ghost" onClick={() => update(() => deleteAlert(a.id))}>Eliminar</Button>
+      </div>
     </div>
-  )
+  }
+  return <div className="alerts-page">
+    <SecondaryFrame icon="alerts" title="Centro de alertas">
+      <LiveConditions active={active} />
+      <div className="row history-heading">
+        <strong>Historial</strong>
+        <Button variant="ghost" onClick={() => update(acknowledgeAllAlerts)} disabled={!items.some(x => !x.acknowledged)}>Marcar todas como leídas</Button>
+      </div>
+      <Segmented options={FILTERS} value={filter} onChange={setFilter} label="Filtrar por gravedad" />
+      {loading && <p className="muted">Cargando alertas…</p>}
+      {error && <p role="alert">No se pudo cargar el historial.</p>}
+      {actionError && <p role="alert">No se pudo actualizar el registro.</p>}
+      {!loading && !error && !visible.length && <p className="muted" data-testid="alerts-empty">No hay alertas para este filtro.</p>}
+      <div className="alert-list">
+        {visible.map(group => {
+          const [latest] = group
+          const peak = group.find(x => sev(x) === 'critica') ?? group.find(x => sev(x) === 'aviso') ?? latest
+          const severity = sev(peak)
+          const recovered = group.some(x => ['guardian:throttle-cleared', 'guardian:thermal-recovered'].includes(x.dedupeKey ?? ''))
+          const unread = group.some(x => !x.acknowledged)
+          return <article key={latest.episodeId ?? latest.id} className={`alert-card alert-${severity} ${unread ? 'unread' : 'read'}`}>
+            <div className="alert-card-head">
+              <Badge tone={TONES[severity] ?? 'muted'}>{FILTERS.find(f => f.id === severity)?.label ?? 'Sin clasificar'}</Badge>
+              {recovered && <Badge tone="muted">Recuperada</Badge>}
+              {group.length === 1 && (latest.count ?? 1) > 1 &&
+                <Badge tone="muted" testid={`alert-count-${latest.id}`}>×{latest.count}</Badge>}
+              <span className="muted">{time(latest.lastSeenUtc ?? latest.timestampUtc)}</span>
+            </div>
+            {group.length === 1 ? record(latest) : <>
+              <h3>{latest.category === 'Thermal' ? 'Episodio térmico' : latest.title}</h3>
+              <details><summary>Ver registros</summary>{group.map(record)}</details>
+            </>}
+          </article>
+        })}
+      </div>
+    </SecondaryFrame>
+  </div>
 }

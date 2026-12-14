@@ -1001,6 +1001,7 @@ async function handle(req, res) {
       // Collapsing repeats into one row must not hide how insistent a condition was.
       unreadOccurrences: unread.reduce((n, a) => n + (a.count ?? 1), 0),
       latest: state.alerts[0] ?? null,
+      monitoring: state.guardian.enabled, active: [],
     })
   }
   // TEST-ONLY. Not a route the real daemon has: the mock starts with no alerts so the empty state

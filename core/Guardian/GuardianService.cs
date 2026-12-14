@@ -55,16 +55,24 @@ public sealed class GuardianService(Func<double>? secondsNow = null)
 
     /// <summary>Evaluate a snapshot, update state, and return the effective (auto-throttle-gated) decision.</summary>
     public GuardianDecision Observe(TelemetrySnapshot t)
+        => Observe(t, out _, out _);
+
+    // Report the exact input used by the evaluator, including the critical bypass.
+    internal GuardianDecision Observe(TelemetrySnapshot t, out GuardianConfig config, out double? evaluatedTempC)
     {
         lock (_lock)
         {
+            config = Config;
+            evaluatedTempC = null;
             if (_pendingClear)
             {
                 _pendingClear = false;
                 return new GuardianDecision(null, true, "Guardian disabled — throttle cleared", "info");
             }
 
-            GuardianDecision d = GuardianEvaluator.Evaluate(Smoothed(t), Config, _throttleW);
+            var input = Smoothed(t);
+            evaluatedTempC = input.CpuTempC;
+            GuardianDecision d = GuardianEvaluator.Evaluate(input, Config, _throttleW);
             if (d.Alert is not null) { LastAlert = d.Alert; LastSeverity = d.Severity; }
 
             if (d.ClearThrottle) _throttleW = null;

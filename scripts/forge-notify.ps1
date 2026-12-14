@@ -76,8 +76,33 @@ if ($SelfTest) {
   exit 0
 }
 
-$lastAlertId = $null
-$lastAlertCount = 0
+# A repeated observation is not an escalation. Keep the peak until recovery.
+function Get-ForgeNotifications($summary, [hashtable]$seen) {
+  $labels=@{thermal='CPU temperature high';sensor='CPU sensor unavailable';control='Power limit unverified';battery='Battery low'}
+  $current=@{}
+  foreach($alarm in $summary.active) {
+    $id=[string]$alarm.episodeId
+    if(!$id){continue}
+    $critical=$alarm.severity -eq 'Critica'
+    $current[$id]=$critical -or $seen[$id]
+    if(!$seen.ContainsKey($id) -or ($critical -and !$seen[$id])){
+      $title=$labels[$alarm.key]
+      if(!$title){$title='Guardian'}
+      [pscustomobject]@{title=$title;severity=$alarm.severity;message='Open GPD Forge to review active alerts.'}
+    }
+  }
+  # Legacy services and non-guardian records have no live episode stream.
+  $a=$summary.latest
+  if($a -and ($null -eq $summary.active -or (!$a.episodeId -and $a.dedupeKey -notlike 'guardian:*'))){
+    $id="row:$($a.id)"
+    $current[$id]=$true
+    if(!$a.acknowledged -and $a.severity -ne 'Info' -and !$seen.ContainsKey($id)){ $a }
+  }
+  $seen.Clear()
+  foreach($id in $current.Keys){$seen[$id]=$current[$id]}
+}
+
+$seen=@{}
 $script:stop = $false
 
 try {
@@ -99,23 +124,10 @@ try {
 
     try {
       $summary = Invoke-RestMethod "$Api/alerts/summary" -TimeoutSec 4
-      $a = $summary.latest
-      if ($a -and -not $a.acknowledged -and $a.severity -ne 'Info') {
-        # The daemon coalesces a continuous condition into ONE alert whose count climbs, so
-        # notifying on a changed id alone would stay silent through an escalating fault, while
-        # notifying on every count bump would be the 62-popup version of the same bug. Notify on a
-        # new alert, and again only if it has fired substantially more since we last spoke up.
-        $count = if ($null -ne $a.count) { [int]$a.count } else { 1 }
-        $isNew = $a.id -ne $lastAlertId
-        $hasEscalated = (-not $isNew) -and ($count -ge $lastAlertCount * 4) -and ($count -gt $lastAlertCount)
-        if ($isNew -or $hasEscalated) {
-          $lastAlertId = $a.id
-          $lastAlertCount = $count
-          $times = if ($count -gt 1) { " (x$count)" } else { '' }
-          $kind = if ($a.severity -eq 'Critica') { [System.Windows.Forms.ToolTipIcon]::Error }
-                  else { [System.Windows.Forms.ToolTipIcon]::Warning }
-          $ni.ShowBalloonTip(6500, "GPD Forge | $($a.title)$times", $a.message, $kind)
-        }
+      foreach ($a in (Get-ForgeNotifications $summary $seen)) {
+        $kind = if ($a.severity -eq 'Critica') { [System.Windows.Forms.ToolTipIcon]::Error }
+                else { [System.Windows.Forms.ToolTipIcon]::Warning }
+        $ni.ShowBalloonTip(6500, "GPD Forge | $($a.title)", $a.message, $kind)
       }
     } catch { }
 

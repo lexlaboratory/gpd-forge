@@ -225,7 +225,7 @@ export const panicCool = () => json<PanicResult>('/panic', post())
 // --- first-run setup wizard: incumbent power-controller check ---
 export const getIncumbents = () => json<IncumbentsInfo>('/system/incumbents')
 export const getAlerts = (unreadOnly = false, limit = 100) => json<{ alerts: AlertEvent[] }>(`/alerts?limit=${limit}&unreadOnly=${unreadOnly}`)
-export const getAlertSummary = () => json<AlertSummary>('/alerts/summary')
+export const getAlertSummary = (signal?: AbortSignal) => json<AlertSummary>('/alerts/summary', { signal })
 export const acknowledgeAlert = (id: string) => json<{ acknowledged: boolean }>(`/alerts/${id}/ack`, post())
 export const acknowledgeAllAlerts = () => json<{ acknowledged: number }>('/alerts/ack-all', post())
 export const deleteAlert = (id: string) => json<void>(`/alerts/${id}`, { method: 'DELETE' })

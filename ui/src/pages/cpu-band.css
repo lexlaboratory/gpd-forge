@@ -1,0 +1,21 @@
+/* Keep the numeral legible on glass. The label carries the brighter hue. */
+[data-cpu-band=normal] { --cpu-ink: #00643e; --cpu-fill: #92f4bc }
+[data-cpu-band=warm] { --cpu-ink: #715500; --cpu-fill: #ffe55c }
+[data-cpu-band=high] { --cpu-ink: #983900; --cpu-fill: #ffaf65 }
+[data-cpu-band=critical] { --cpu-ink: #aa1031; --cpu-fill: #ff8e9a }
+:root[data-theme=dark] [data-cpu-band] { --cpu-ink: var(--cpu-fill) }
+.dc-hero [data-cpu-band] strong { color: var(--cpu-ink, var(--ink)) }
+.dc-hero [data-cpu-band] b {
+  background: var(--cpu-fill, var(--track));
+  color: #13223b;
+  font-size: .6875rem;
+  line-height: 1.5;
+  padding-inline: 4px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+:root[data-theme=dark] [data-cpu-band=unknown] b { color: var(--ink) }
+@container (max-width: 500px) {
+  .dc-hero [data-cpu-band] svg { display: none }
+  .dc-hero [data-cpu-band] span { gap: 3px }
+}

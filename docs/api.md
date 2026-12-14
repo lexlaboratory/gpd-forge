@@ -1317,7 +1317,10 @@ read-only HTTP call, not a hardware/BIOS write).
 
 ### `GET /alerts` · `GET /alerts/summary` · alert actions
 - `GET /alerts?limit=1..500&unreadOnly=true|false → { alerts: AlertEvent[] }` ordenado de más nuevo a más antiguo.
-- `GET /alerts/summary → { unread, unreadInfo, unreadAviso, unreadCritica, latest }`.
+- `GET /alerts/summary → { unread, unreadInfo, unreadAviso, unreadCritica, unreadOccurrences, latest, monitoring, active }`.
+- `active` contiene episodios del guardián en memoria. Cada entrada lleva `episodeId`, `key` (thermal, battery, sensor o control), `severity`, `sinceUtc`, `lastSeenUtc` y `count`. El contador de navegación muestra episodios activos. El de observaciones puede subir cada segundo sin generar una notificación nueva.
+- `monitoring` indica que el guardián estaba habilitado en la última evaluación. Antes de la primera muestra, con el guardián apagado o sin los campos nuevos, el cliente no puede confirmar el estado. Para valorar la vigencia hay que comprobar además la antigüedad de la telemetría y el supervisor de /health.
+- `episodeId` es opcional en el historial. Permite agrupar el inicio, los cambios de gravedad y la recuperación térmica sin mezclar incidentes separados. Los registros antiguos sin identificador conservan su presentación individual. Al reiniciar, el guardián vuelve a evaluar la situación en vez de reactivar registros históricos. Leer o borrar registros no apaga una condición activa.
 - `POST /alerts/{id}/ack → { acknowledged: true, id }`, `POST /alerts/ack-all → { acknowledged: number }`.
 - `DELETE /alerts/{id} → 204`; las alertas se guardan localmente en `%ProgramData%\GPD Forge\alerts.json`, con retención de 500 eventos/30 días.
 

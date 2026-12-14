@@ -146,7 +146,7 @@ const FIXTURES: Record<string, unknown> = {
   },
   // Two alerts on purpose: the empty state is already asserted by alerts.spec, and the populated
   // list — severity pills, the ×N coalescing badge, the timestamp span — is the part with layout to
-  // regress. The unread count also pins the sidebar badge that every other section's shot includes.
+  // regress. The active count also pins the sidebar badge that every other section's shot includes.
   '/alerts': {
     alerts: [
       {
@@ -162,6 +162,8 @@ const FIXTURES: Record<string, unknown> = {
     ],
   },
   '/alerts/summary': {
+    monitoring: true,
+    active: [{ key: 'thermal', episodeId: 'live-1', sinceUtc: ALERT_SEEN, lastSeenUtc: ALERT_LAST, severity: 'Aviso', count: 7 }],
     unread: 1, unreadInfo: 0, unreadAviso: 0, unreadCritica: 1, unreadOccurrences: 7, latest: null,
   },
   '/jobs': [],

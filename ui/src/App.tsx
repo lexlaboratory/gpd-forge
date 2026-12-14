@@ -1,6 +1,6 @@
 // GPD Forge UI — app shell (multi-page). GPL-3.0-or-later.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { ModeId, ModeInfo, Telemetry } from './types'
+import type { AlertSummary, ModeId, ModeInfo, Telemetry } from './types'
 import { getTelemetry, getModeInfo, setMode as apiSetMode, getAlertSummary } from './api'
 import { useDensity } from './hooks/useDensity'
 import { useHashRoute } from './hooks/useHashRoute'
@@ -77,7 +77,7 @@ export function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => (localStorage.getItem('forge-theme') as 'dark' | 'light') || 'light')
   const [textScale, setTextScale] = useState<'normal' | 'large'>(() => (localStorage.getItem('forge-textscale') as 'normal' | 'large') || 'normal')
   const [showWizard, setShowWizard] = useState(() => !isSetupDone())
-  const [unreadAlerts, setUnreadAlerts] = useState(0)
+  const [summary, setSummary] = useState<AlertSummary | null>(null)
 
   const retryConnection = async () => {
     setRetryBusy(true)
@@ -158,10 +158,17 @@ export function App() {
   }, [])
 
   useEffect(() => {
-    let alive = true
-    const tick = () => getAlertSummary().then((s) => alive && setUnreadAlerts(s.unread)).catch(() => {})
-    tick(); const id = setInterval(tick, 5000)
-    return () => { alive = false; clearInterval(id) }
+    const abort = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function tick() {
+      const result = await getAlertSummary(AbortSignal.any([abort.signal, AbortSignal.timeout(5000)])).catch(() => null)
+      if (!abort.signal.aborted) {
+        setSummary(result)
+        timer = setTimeout(tick, 3000)
+      }
+    }
+    void tick()
+    return () => { abort.abort(); clearTimeout(timer) }
   }, [])
 
   // Resolves with whether the daemon took it, so a page that shows what the mode put in force (the
@@ -194,6 +201,9 @@ export function App() {
   // (audit round 3, 2026-09-24 — staleSeconds reads its null age as "not stale").
   const noReading = connected && unsampled(tele)
 
+  const live = connected && !staleS && !noReading && summary?.monitoring && Array.isArray(summary.active)
+    ? summary.active : null
+  const activeCount = live?.length ?? 0
   const [expanded, setExpanded] = useState(false)
   const moreRef = useRef<HTMLButtonElement>(null)
   const primary: PageId[] = ['dashboard', 'fan', 'games', 'monitor']
@@ -218,7 +228,7 @@ export function App() {
         onClick={() => { setExpanded(false); setPage(n.id) }}>
       <CrystalIcon name={n.id} size={23} />
       <span>{n.label}</span>
-      {n.id === 'alerts' && unreadAlerts > 0 && <span className="forge-count">{unreadAlerts}</span>}
+      {n.id === 'alerts' && activeCount > 0 && <span className="forge-count">{activeCount}</span>}
     </button>
   }
 
@@ -255,7 +265,7 @@ export function App() {
                   onClick={() => setExpanded(!expanded)}>
             <CrystalIcon name="settings" size={23} />
             <span>Más</span>
-            {unreadAlerts > 0 && <span className="forge-count" aria-label={`${unreadAlerts} alertas`}>{Math.min(unreadAlerts, 99)}</span>}
+            {activeCount > 0 && <span className="forge-count" aria-label={activeCount === 1 ? '1 alerta activa' : `${activeCount} alertas activas`}>{Math.min(activeCount, 99)}</span>}
           </button>
         </nav>
         <nav id="forge-more" hidden={!expanded} aria-label="Más secciones">
@@ -289,7 +299,7 @@ export function App() {
           {page === 'sessions'   && <SessionsPage />}
           {page === 'system'     && <SystemPage tele={tele} />}
           {page === 'settings'   && <SettingsPage theme={theme} setTheme={setTheme} textScale={textScale} setTextScale={setTextScale} />}
-          {page === 'alerts'     && <AlertsPage onChanged={() => getAlertSummary().then((s) => setUnreadAlerts(s.unread)).catch(() => {})} />}
+          {page === 'alerts'     && <AlertsPage active={live} />}
           </ErrorBoundary>
         </div>
       </main>

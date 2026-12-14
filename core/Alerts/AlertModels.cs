@@ -21,7 +21,8 @@ public sealed record AlertEvent(
     bool Acknowledged,
     string? DedupeKey,
     int Count = 1,
-    DateTimeOffset LastSeenUtc = default);
+    DateTimeOffset LastSeenUtc = default,
+    Guid? EpisodeId = null);
 
 public interface IAlertClock { DateTimeOffset UtcNow { get; } }
 public sealed class SystemAlertClock : IAlertClock { public DateTimeOffset UtcNow => DateTimeOffset.UtcNow; }

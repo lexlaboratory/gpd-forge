@@ -1,0 +1,18 @@
+.live-conditions {
+  padding: 10px 12px;
+  background: var(--secondary-inset);
+  border: 1px solid var(--secondary-rim);
+  border-radius: 12px;
+  font-size: var(--text-sm);
+}
+.live-conditions > div { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.live-conditions > div + div, .alert-record + .alert-record {
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.live-conditions small { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.alerts-page .history-heading { justify-content: space-between; flex-wrap: wrap; }
+.alerts-page .alert-list { grid-template-columns: minmax(0, 1fr); }
+.alerts-page .alert-card summary { padding-block: 8px; cursor: pointer; }
+.alerts-page .row-end { flex-wrap: wrap; }

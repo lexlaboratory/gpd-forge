@@ -348,6 +348,7 @@ export interface IncumbentsInfo { motionAssistant: boolean; gpdTool: boolean }
 export type AlertSeverity = 'Info' | 'Aviso' | 'Critica'
 export type AlertCategory = 'Thermal' | 'Hardware' | 'Service' | 'Configuration' | 'System'
 export interface AlertEvent {
+  episodeId?: string | null
   id: string; timestampUtc: string; severity: AlertSeverity; category: AlertCategory
   title: string; message: string; technicalData?: string | null; acknowledged: boolean; dedupeKey?: string | null
   /** How many times this condition fired. A continuous phenomenon is one alert, not sixty rows. */
@@ -355,7 +356,17 @@ export interface AlertEvent {
   /** `timestampUtc` is the first occurrence; this is the most recent one. */
   lastSeenUtc?: string
 }
+export interface ActiveAlert {
+  episodeId: string
+  key: 'thermal' | 'sensor' | 'control' | 'battery'
+  severity: 'Aviso' | 'Critica'
+  sinceUtc: string
+  lastSeenUtc: string
+  count: number
+}
 export interface AlertSummary {
+  monitoring?: boolean
+  active?: ActiveAlert[] | null
   unread: number; unreadInfo: number; unreadAviso: number; unreadCritica: number; latest: AlertEvent | null
   /** Sum of every unread alert's count — collapsing rows must not hide how insistent a fault was. */
   unreadOccurrences?: number

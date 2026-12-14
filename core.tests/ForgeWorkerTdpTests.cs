@@ -28,6 +28,7 @@ public sealed class ForgeWorkerTdpTests : IDisposable
     private readonly FakeSilicon _silicon = new();
     private readonly HardwareAuditLog _audit = new();
     private readonly AlertStore _alertStore;
+    private readonly AlertService _alerts;
     private readonly TdpState _state = new();
     private readonly SwitchableDetector _detector = new();
     private readonly ManualTimeProvider _clock = new();
@@ -43,13 +44,14 @@ public sealed class ForgeWorkerTdpTests : IDisposable
     {
         Directory.CreateDirectory(_dir);
         _alertStore = new AlertStore(_dir);
+        _alerts = new AlertService(_alertStore);
         var tdp = new SerializedTdpController(
             new AuditingTdpController(new ClosedLoopTdpController(_silicon, new NoWait()), _audit, _state, "test"), _state);
         _worker = new ForgeWorker(
             NullLogger<ForgeWorker>.Instance, tdp, new StubFanController(), _source, _mode, _autoFps,
             new FpsTdpController(), new FreezerService(new NullSuspender()), _guardian,
             new ProfileApplier(tdp, _detector, intent: _intent, state: _state, guardian: _guardian), _powerSource, new TunerState(),
-            new AlertService(_alertStore), new ChargeGuardService(new MemoryChargeGuardStore()),
+            _alerts, new ChargeGuardService(new MemoryChargeGuardStore()),
             new SessionRecorder(new SessionStore(_dir)),
             _intent, _state, new TdpReasserter(_silicon, tdp, _state, _detector, _intent, _mode, _clock));
     }
@@ -86,6 +88,51 @@ public sealed class ForgeWorkerTdpTests : IDisposable
             if (DateTime.UtcNow > deadline) throw new TimeoutException("condition not reached in 5 s");
             await Task.Delay(10);
         }
+    }
+
+    [Fact]
+    public async Task Thermal_episode_survives_history_changes_and_escalates_until_recovery()
+    {
+        _guardian.Configure(new GuardianConfig(AutoThrottle: false));
+        Assert.False(_alerts.Summary().Monitoring);
+        await _worker.StartAsync(CancellationToken.None);
+        await TickAsync(Cool() with { CpuTempC = 91 });
+        var wire = System.Text.Json.JsonSerializer.SerializeToElement(_alerts.Summary(),
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+            { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } });
+        Assert.True(wire.TryGetProperty("active", out var active));
+        var first = Assert.Single(active.EnumerateArray());
+        Assert.Equal("thermal", first.GetProperty("key").GetString());
+        Assert.Equal("Aviso", first.GetProperty("severity").GetString());
+        Assert.Equal(1, first.GetProperty("count").GetInt32());
+        Assert.Equal(first.GetProperty("sinceUtc").GetDateTimeOffset(), first.GetProperty("lastSeenUtc").GetDateTimeOffset());
+        var id = first.GetProperty("episodeId").GetGuid();
+        var previous = Assert.Single(_alerts.List());
+        Assert.True(_alerts.Summary().Monitoring);
+        Assert.Equal(id, previous.EpisodeId);
+        Assert.True(_alerts.Acknowledge(previous.Id));
+        Assert.True(_alerts.Delete(previous.Id));
+        Assert.Equal(id, Assert.Single(_alerts.Summary().Active).EpisodeId);
+        await TickAsync(Cool() with { CpuTempC = 98 });
+        var critical = Assert.Single(_alerts.Summary().Active);
+        Assert.Equal(id, critical.EpisodeId);
+        Assert.Equal(2, critical.Count);
+        Assert.Equal(AlertSeverity.Critica, critical.Severity);
+        await TickAsync(Cool() with { CpuTempC = null });
+        Assert.Contains(_alerts.Summary().Active, x => x.Key == "sensor");
+        await TickAsync(Cool() with { CpuTempC = 88 });
+        Assert.Equal(id, Assert.Single(_alerts.Summary().Active).EpisodeId);
+        await TickAsync(Cool() with { CpuTempC = null });
+        await TickAsync(Cool() with { CpuTempC = 86 });
+        Assert.Empty(_alerts.Summary().Active);
+        Assert.Contains(_alerts.List(), x => x.DedupeKey == "guardian:thermal-recovered" && x.EpisodeId == id);
+        await TickAsync(Cool() with { CpuTempC = 98 });
+        Assert.NotEqual(id, Assert.Single(_alerts.Summary().Active).EpisodeId);
+        Assert.Equal(2, _alerts.List().Count(x => x.DedupeKey == GuardianKind.ThermalCritical));
+        var reopened = new AlertService(new AlertStore(_dir));
+        Assert.False(reopened.Summary().Monitoring);
+        Assert.Contains(reopened.List(), x => x.DedupeKey == GuardianKind.ThermalCritical && x.EpisodeId == id);
+        Assert.Empty(reopened.Summary().Active);
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -248,6 +295,47 @@ public sealed class ForgeWorkerTdpTests : IDisposable
         Assert.Contains("not verified", alert.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("simulated SMU unavailable", alert.Message);
         Assert.DoesNotContain("holding", alert.Message, StringComparison.OrdinalIgnoreCase);
+        var failed = Assert.Single(_alerts.Summary().Active, x => x.Key == "control");
+        Assert.Equal(severity, failed.Severity);
+        await TickAsync(Cool() with { CpuTempC = temperature });
+        Assert.Contains(failed, _alerts.Summary().Active);
+        _silicon.ThrowOnApply = false;
+        _intent.SetManual("windows", TdpIntent.ManualProfile(8, "windows"));
+        await TickAsync(Cool() with { CpuTempC = temperature });
+        Assert.DoesNotContain(_alerts.Summary().Active, x => x.Key == "control");
+    }
+
+    [Fact]
+    public async Task Failed_control_names_the_lower_requested_limit()
+    {
+        await _worker.StartAsync(CancellationToken.None);
+        await Until(() => _state.Last is not null);
+        _intent.SetManual("windows", TdpIntent.ManualProfile(8, "windows"));
+        _silicon.ThrowOnApply = true;
+        await TickAsync(Cool() with { CpuTempC = 98 });
+        var alert = Assert.Single(_alerts.List(), x => x.DedupeKey == "guardian:control-unverified");
+        Assert.Contains("8 W", alert.Message);
+        Assert.Contains("requestedStapmW=8;", alert.TechnicalData);
+    }
+
+    [Fact]
+    public async Task Battery_episode_can_overlap_heat_and_survives_missing_readings()
+    {
+        await _worker.StartAsync(CancellationToken.None);
+        var low = Cool() with { CpuTempC = 97, AcConnected = false, BatteryPct = 11 };
+        await TickAsync(low);
+        var first = Assert.Single(_alerts.Summary().Active, x => x.Key == "battery");
+        await TickAsync(low with { BatteryPct = null, AcUnknown = true });
+        Assert.Contains(first, _alerts.Summary().Active);
+        await TickAsync(low with { BatteryPct = 7 });
+        var critical = Assert.Single(_alerts.Summary().Active, x => x.Key == "battery");
+        Assert.Equal(first.EpisodeId, critical.EpisodeId);
+        Assert.Equal(AlertSeverity.Critica, critical.Severity);
+        await TickAsync(low with { AcConnected = true });
+        Assert.Equal("thermal", Assert.Single(_alerts.Summary().Active).Key);
+        _guardian.Configure(_guardian.Config with { Enabled = false });
+        await TickAsync(low);
+        Assert.Empty(_alerts.Summary().Active);
     }
 
     // ---------------------------------------------------------------------------------------------

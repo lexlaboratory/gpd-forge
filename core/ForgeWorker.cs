@@ -137,7 +137,8 @@ public sealed class ForgeWorker(
     private async Task ProcessSampleAsync(TelemetrySnapshot snapshot, CancellationToken stoppingToken)
     {
         // A newly critical sample must hold the preset before an AC transition can write it.
-        var g = guardian.Observe(snapshot);
+        var g = guardian.Observe(snapshot, out var config, out var evaluatedTempC);
+        var episodeId = alerts.Episodes.Observe(g, config, evaluatedTempC, snapshot, out var recoveredThermal);
         if (g.ThrottleToW is null) _heldIntent = null;
         else _heldIntent ??= intent.Resolve(mode.Active);
 
@@ -182,10 +183,14 @@ public sealed class ForgeWorker(
                 Math.Min(held.SlowW, selected.SlowW), Math.Min(held.TctlC, selected.TctlC));
         }
         int tctlCriticalC = (int)guardian.Config.TempCriticalC;
+        if (recoveredThermal is Guid recovered && g.Kind != GuardianKind.ThrottleCleared)
+            alerts.Publish(AlertCategory.Thermal, AlertSeverity.Info, "Thermal guardian",
+                "CPU temperature recovered", dedupeKey: "guardian:thermal-recovered", episodeId: recovered);
         if (g.Alert is not null)
         {
             // Told in what is actually held: a ceiling over every limit in force lowers nothing.
-            var alertText = g.ThrottleToW is int ceilingW
+            var alertText = (g.Kind is GuardianKind.ThermalCritical or GuardianKind.ThermalThrottle)
+                && g.ThrottleToW is int ceilingW
                 ? GuardianThrottle.NothingLowered(snapshot.CpuTempC, ceilingW, inForce, tctlCriticalC) ?? g.Alert
                 : g.Alert;
             logger.LogWarning("Guardian [{Severity}]: {Alert}", g.Severity, alertText);
@@ -212,7 +217,7 @@ public sealed class ForgeWorker(
             var title = isBattery ? "Battery guardian" : "Thermal guardian";
 
             alerts.Publish(category, severity, title, alertText,
-                $"cpuTempC={snapshot.CpuTempC:F1}; batteryPct={snapshot.BatteryPct}", dedupeKey);
+                $"cpuTempC={snapshot.CpuTempC:F1}; batteryPct={snapshot.BatteryPct}", dedupeKey, episodeId);
         }
 
         if (g.ThrottleToW is int throttleW)
@@ -232,14 +237,15 @@ public sealed class ForgeWorker(
                 _lastThrottleApplied = throttle;
                 _lastThrottleAppliedAt = nowS;
 
+                var severity = g.Severity == "critical" ? AlertSeverity.Critica : AlertSeverity.Aviso;
+                var controlEpisode = alerts.Episodes.Verification(applied.Verified, severity);
                 if (!applied.Verified)
                 {
-                    string message = $"Thermal limit request to {throttleW} W was not verified; hardware protection cannot be confirmed."
+                    string message = $"Thermal limit request to {throttle.StapmW} W was not verified; hardware protection cannot be confirmed."
                         + (string.IsNullOrWhiteSpace(applied.Error) ? "" : $" {applied.Error}");
-                    var severity = g.Severity == "critical" ? AlertSeverity.Critica : AlertSeverity.Aviso;
                     alerts.Publish(AlertCategory.Thermal, severity, "Thermal guardian control", message,
-                        $"requestedStapmW={throttleW};verificationStatus={applied.VerificationStatus ?? "unavailable"};error={applied.Error}",
-                        "guardian:control-unverified");
+                        $"requestedStapmW={throttle.StapmW};verificationStatus={applied.VerificationStatus ?? "unavailable"};error={applied.Error}",
+                        "guardian:control-unverified", controlEpisode);
                     logger.LogWarning("Guardian TDP request was not verified: {Message}", message);
                 }
             }
