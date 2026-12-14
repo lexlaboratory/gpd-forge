@@ -1,8 +1,9 @@
 // GPD Forge — compact manual controls. GPL-3.0-or-later.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import type { AiInfo, Guardian, InferenceHold, ModeId, PowerSourceConfig, TuneGoal, TunerInfo } from '../types'
+import { cpuBand } from '../cpuBand'
+import type { AiInfo, InferenceHold, ModeId, PowerSourceConfig, TuneGoal, TunerInfo } from '../types'
 import {
-  setTdp, getTdp, getAi, getGuardian, setAntiStandby, getTuner, startTuner,
+  setTdp, getTdp, getAi, getGuardian, setGuardian, setAntiStandby, getTuner, startTuner,
   getPowerSource, setPowerSource, getFanInfo, setFixedFan, getGpu, getGpuClock, setFrameCap,
 } from '../api'
 import { Button, Frame, Readout, Segmented, Slider, Toggle, type Tone } from '../components'
@@ -15,23 +16,7 @@ import { reading, staleSeconds, unsampled, tdpInForce, tdpVerifiedNow, type Shar
 import { BatteryBudgetCard } from './SystemPage'
 import './dashboard.css'
 import './cpu-band.css'
-
-function cpuBand(c: number | null, guardian: Guardian | null) {
-  if (c == null) return { band: 'unknown', label: 'Sin datos', title: 'Sin lectura reciente de temperatura' }
-  const configured = guardian && Number.isFinite(guardian.tempThrottleC) && Number.isFinite(guardian.tempCriticalC)
-    && guardian.tempThrottleC < guardian.tempCriticalC
-  const high = configured ? guardian.tempThrottleC : 90
-  const critical = configured ? guardian.tempCriticalC : 96
-  // Only the upper two boundaries come from GuardianEvaluator. Warm is a visual cue.
-  const warm = high - 10
-  const title = `Lectura interna de la CPU, no de la carcasa${configured ? '' : ' (referencias predeterminadas)'}. `
-    + `Tibia desde ${warm} °C, alta desde ${high} °C y crítica desde ${critical} °C. `
-    + 'El color no indica si la protección está actuando.'
-  if (c >= critical) return { band: 'critical', label: 'Crítica', title }
-  if (c >= high) return { band: 'high', label: 'Alta', title }
-  if (c >= warm) return { band: 'warm', label: 'Tibia', title }
-  return { band: 'normal', label: 'Normal', title }
-}
+import { ThermalGuard } from './ThermalGuard'
 
 const MAX_TDP_W = 40
 const MAX_CPU_C = 100
@@ -173,7 +158,17 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
   useEffect(() => { setWrite(null) }, [active])
   const verified = tdpInfo?.verified === true && tdpInForce(tdpInfo) != null && !tdpPending && tdpVerifiedNow(tele, write)
   const fresh = tele && staleSeconds(tele) == null && !unsampled(tele) ? tele : null
-  const [guardian] = useReading(getGuardian, 15000, revision, busy)
+  const [guardian, showGuardian] = useReading(getGuardian, 2000, revision, busy)
+  const protect = (enable: boolean) => change(async () => {
+    const patch = enable ? { enabled: true, autoThrottle: true } : { autoThrottle: false }
+    showGuardian(null)
+    await setGuardian(patch)
+    const current = await getGuardian()
+    showGuardian(current)
+    if (!current.enabled || current.autoThrottle !== enable) {
+      throw new Error('El servicio no confirmó el estado térmico solicitado.')
+    }
+  })
   const cpu = Number.isFinite(fresh?.cpuTempC) ? fresh!.cpuTempC : null
   const { band, label, title } = cpuBand(cpu, guardian)
   const locked = busy || !fresh
@@ -216,6 +211,9 @@ export function DashboardPage({ tele, active, pickMode }: Shared) {
           <CrystalIcon name="fan" size={64} className={rpm && rpm > 0 ? 'is-spinning' : ''} />
         </div>
       </section>
+      <ThermalGuard guardian={guardian} sensor={cpu != null} online={!!fresh} busy={busy}
+        limit={verified && tdpInfo?.owner === 'thermal-guardian' ? tdpInfo.observedStapmW : null}
+        protect={protect} />
       <section className="dc-glass dc-presets" aria-label="Perfiles manuales">{presets.slice(0, 4).map(profile)}</section>
       <section className="dc-glass dc-controls" aria-label="Control manual">
         <Adjust key={active} id="tdp" label="TDP" min={5} max={MAX_TDP_W} value={tdp} disabled={locked}

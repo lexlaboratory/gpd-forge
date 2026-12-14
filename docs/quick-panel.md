@@ -1,5 +1,19 @@
 # Juego y panel rápido
 
+## Protección en Control manual
+
+El interruptor bajo la temperatura activa los avisos y la reducción térmica del TDP con una sola solicitud a /guardian. Conserva los umbrales actuales. Con la reducción activada, el interruptor pide confirmación antes de cambiar a **Solo avisos**. Para desactivar también las alertas se usan los ajustes del guardián. La reducción por temperatura funciona con perfiles manuales.
+
+La etiqueta indica el estado leído del servicio. Si interviene el guardián, los vatios mostrados corresponden al límite STAPM confirmado cuando el guardián es el propietario de la escritura. **Sin verificar** indica que no hay confirmación suficiente. **Sin sensor** indica que falta la temperatura. Los umbrales se refieren a la CPU.
+
+## Menú de bandeja de Windows
+
+Haz clic derecho sobre el icono del cliente de escritorio. **Potencia** muestra el consumo del paquete y **TDP** el límite leído. El menú permite ajustar el TDP un vatio por pulsación o seleccionar Eco, Juego eco, Equilibrado o Turbo. La temperatura y las RPM se actualizan al abrir el menú. Mientras está oculto deja de solicitar datos. Los accesos rápidos se bloquean al intervenir el guardián, perder comunicación o quedar obsoleta la lectura. Los pasos de TDP requieren una lectura verificada. El límite real también depende del servicio.
+
+Escape y un clic fuera ocultan el menú. El clic izquierdo sobre el icono alterna la ventana principal. **Salir** cierra el cliente y deja activo el servicio. Si Windows no permite crear la ventana de bandeja, se intenta mostrar el menú nativo. La bandeja opcional del notificador de PowerShell es independiente y conserva su menú clásico.
+
+## Mando
+
 El cliente de escritorio incorpora el panel en la bandeja de Windows. Con la aplicación abierta, mantén **Vista + Menú** (Back + Start) en un mismo mando XInput durante medio segundo. Suelta para poder repetir. También puedes elegir **Panel rápido** en la bandeja. El acceso anterior por tecla asignada en WinControls sigue disponible.
 
 El panel se abre encima de otras ventanas en el monitor del cursor. Usa la cruceta o el stick izquierdo para desplazarte, A para elegir y B para cerrar. El atajo lee el mando sin bloquear sus pulsaciones dentro del juego. Si el juego también responde, abre el panel desde la bandeja. Se recomienda el modo de juego en ventana sin bordes. Queda por comprobar el comportamiento con pantalla completa exclusiva, mandos físicos y varias pantallas en F8.

@@ -137,8 +137,8 @@ export const getAutoFps = () => json<AutoFps>('/auto-fps')
 export const setAutoFps = (targetFps: number, enable: boolean) => json<AutoFps>('/auto-fps', post({ targetFps, enable }))
 
 // --- thermal/battery guardian ---
-export const getGuardian = () => json<Guardian>('/guardian')
-export const setGuardian = (patch: Partial<Guardian>) => json<Guardian>('/guardian', post(patch))
+export const getGuardian = () => json<Guardian>('/guardian', { signal: AbortSignal.timeout(4000) })
+export const setGuardian = (patch: Partial<Guardian>) => json<Guardian>('/guardian', { ...post(patch), signal: AbortSignal.timeout(5000) })
 
 // --- Agents / AI mode: anti-standby, sustained profile, VRAM/UMA advisory ---
 export const getAi = () => json<AiInfo>('/ai')

@@ -8,6 +8,11 @@ type CutGlass = { body: string; detail?: string; light?: string }
 // Each glyph has one glass silhouette, recessed details and an optional polished edge.
 // Strokes keep the same optical weight across the 32-unit grid.
 const glass: Record<string, CutGlass> = {
+  shield: {
+    body: 'M16 2Q21 5 28 6V14Q28 24 16 30Q4 24 4 14V6Q11 5 16 2Z',
+    detail: 'M10 15L14 19L22 11',
+    light: 'M7 16V8L16 5L22 7',
+  },
   cpu: {
     body: 'M9 6H23Q26 6 26 9V23Q26 26 23 26H9Q6 26 6 23V9Q6 6 9 6Z',
     detail: 'M10 2V6M16 2V6M22 2V6M10 26V30M16 26V30M22 26V30M2 10H6M2 16H6M2 22H6M26 10H30M26 16H30M26 22H30M11 11H21V21H11Z',

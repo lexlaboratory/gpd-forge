@@ -24,6 +24,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{Manager, WindowEvent};
 
 mod quick_panel;
+mod tray_popup;
 
 const HEALTH_HOST: &str = "127.0.0.1";
 const HEALTH_PORT: u16 = 8787;
@@ -168,7 +169,10 @@ fn show_main_window(app: &tauri::AppHandle) {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![quick_panel::close_quick_panel])
+        .invoke_handler(tauri::generate_handler![
+            quick_panel::close_quick_panel,
+            tray_popup::tray_action
+        ])
         // Closing the window HIDES it to the tray instead of exiting.
         //
         // Worth being precise about why, because the obvious reason is wrong: the thing that
@@ -180,10 +184,11 @@ fn main() {
         // control went with it, and that reopening it costs a Start-Menu round trip while a game is
         // running. Hiding keeps it one click away and keeps the state visible.
         //
-        // "Quit" in the tray menu therefore closes the WINDOW, and says so — it does not, and must
-        // not, pretend to be an off switch for the daemon. Uninstalling or stopping the service is
-        // the way to actually stop controlling the machine.
+        // Explicitly quitting from the tray exits this client only.
         .on_window_event(|window, event| {
+            if window.label() == tray_popup::LABEL {
+                tray_popup::on_event(window.app_handle(), event);
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();
@@ -216,33 +221,38 @@ fn main() {
             // disappearing act: there is always a visible way back, and the tooltip states the
             // thing users get wrong — that the daemon keeps working with the window closed.
             let show = MenuItem::with_id(app, "show", "Abrir GPD Forge", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Cerrar ventana (el servicio sigue activo)", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Salir de GPD Forge (el servicio sigue activo)", true, None::<&str>)?;
             let quick = MenuItem::with_id(app, "quick", "Panel rápido · Vista + Menú", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show, &quick, &quit])?;
             #[cfg(windows)]
             quick_panel::listen(app.handle().clone());
 
-            TrayIconBuilder::with_id("gpd-forge-tray")
+            let tray = TrayIconBuilder::with_id("gpd-forge-tray")
                 .icon(app.default_window_icon().expect("bundled icon").clone())
-                .tooltip("GPD Forge · El servicio funciona aunque cierres la ventana")
-                .menu(&menu)
-                // The menu must NOT open on a left click, or the primary click has two meanings and
-                // the common action (show the window) becomes the awkward one.
-                .show_menu_on_left_click(false)
+                .tooltip("GPD Forge · El servicio funciona aunque cierres la ventana");
+            // Windows opens any attached native menu automatically on right-click.
+            // Keep it detached and pop it up only if the webview cannot open.
+            #[cfg(not(windows))]
+            let tray = tray.menu(&menu);
+            tray.show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "show" => show_main_window(app),
                     "quick" => quick_panel::toggle(app.clone()),
-                    // Hides rather than app.exit(): the window is the only thing being closed, which
-                    // is what the label promises. Exiting the process would also tear down the tray
-                    // icon and leave no way back to a service that is still very much running.
-                    "quit" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            let _ = window.hide();
-                        }
-                    }
+                    "quit" => app.exit(0),
                     _ => {}
                 })
-                .on_tray_icon_event(|tray, event| {
+                .on_tray_icon_event(move |tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Right,
+                        button_state: MouseButtonState::Up,
+                        position,
+                        ..
+                    } = event {
+                        if cfg!(windows) {
+                            tray_popup::show(tray.app_handle().clone(), position, menu.clone());
+                        }
+                        return;
+                    }
                     // Left click toggles: down-then-up on the same icon is the Windows convention for
                     // "restore me", and matching Up specifically avoids firing twice per click.
                     if let TrayIconEvent::Click {

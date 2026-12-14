@@ -4,8 +4,7 @@ import { resolve } from 'node:path'
 import { readFileSync } from 'node:fs'
 
 // GPD Forge UI — Vite config. GPL-3.0-or-later.
-// Two entries: the main dashboard (index.html) and the gamepad overlay (overlay.html),
-// so the daemon can serve the Quick Access Menu at /overlay.html in its own lean bundle.
+// Independent entry points for the dashboard, gamepad overlay and desktop tray.
 
 // The bundle's own version, burned in at build time from package.json (which VersionModelTests keeps
 // equal to Directory.Build.props). This is what lets the About card compare the SHELL against the
@@ -39,6 +38,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         overlay: resolve(__dirname, 'overlay.html'),
+        tray: resolve(__dirname, 'tray.html'),
       },
     },
   },

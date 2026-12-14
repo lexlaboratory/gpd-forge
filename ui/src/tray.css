@@ -1,0 +1,88 @@
+﻿/* GPD Forge · Phantom Liquid tray */
+:root {
+  --ink:#102343;
+  --muted:#425976;
+  --line:#668bc650;
+  --glass:linear-gradient(154deg,#ffffffea,#ffffff73);
+  --edge:inset 0 1px #fff,0 2px 6px #2e538114;
+  --blue:#124da9;
+  --active:linear-gradient(140deg,#f4fcff,#b0d6ff);
+  --base:radial-gradient(ellipse at 100% 0%,#b8dafe,transparent 65%),
+    linear-gradient(145deg,#f7fbfffa,#d8e8fffa 62%,#d6f4fffa);
+  --good:#006b59;
+  --warn:#8b4800;
+  --bad:#a32135;
+}
+:root[data-theme=dark] {
+  --ink:#f2f7ff;
+  --muted:#bed1ee;
+  --line:#a0caff42;
+  --glass:linear-gradient(154deg,#ffffff17,#ffffff06);
+  --edge:inset 0 1px #ffffff1a,0 2px 6px #0002;
+  --blue:#acd7ff;
+  --active:linear-gradient(140deg,#255492,#152e54);
+  --base:radial-gradient(ellipse at 100% 0%,#213e69,transparent 65%),
+    linear-gradient(145deg,#121e35fc,#0b1528fc 62%,#142949fc);
+  --good:#66ebc9;
+  --warn:#ffd289;
+  --bad:#ff9caa;
+}
+* { box-sizing:border-box }
+body { margin:0; background:transparent; color:var(--ink); font:600 14px var(--font-body); user-select:none }
+main {
+  width:100%; min-height:100vh; padding:13px; display:grid;
+  grid-template-rows:34px 76px 66px 114px 72px;
+  align-content:space-between; gap:6px; font-variant-numeric:tabular-nums;
+  border-radius:22px; background:var(--base); border:1px solid var(--line); box-shadow:var(--edge);
+}
+header, button, .tdp, .profiles div { display:flex; align-items:center; gap:7px }
+header { font:700 19px var(--font-display); letter-spacing:-.4px }
+header img { width:32px }
+header span {
+  margin-left:auto; display:flex; align-items:center; gap:6px; padding:4px 9px; background:var(--glass);
+  color:var(--muted); border-radius:20px; font:650 12px var(--font-body); letter-spacing:0;
+}
+header span::before { content:''; background:currentColor; width:7px; height:7px; border-radius:50% }
+[data-band=normal] { color:var(--good) }
+[data-band=warm], [data-band=high] { color:var(--warn) }
+[data-band=critical], [role=status] { color:var(--bad) }
+.sensors, .tdp, button {
+  background:var(--glass); border:1px solid var(--line); border-radius:15px; box-shadow:var(--edge);
+}
+.sensors { display:grid; grid-template-columns:repeat(3,1fr); align-items:center; text-align:center }
+.sensors div { font-size:12px; color:var(--muted) }
+.sensors div + div { border-left:1px solid var(--line) }
+.sensors strong { display:block; margin-top:2px }
+strong { color:var(--ink); font:700 21px var(--font-display); letter-spacing:-.6px }
+small, [role=status] { font:600 12px var(--font-body); color:var(--muted); letter-spacing:0 }
+.tdp { padding:10px; gap:5px }
+.tdp div { margin-right:auto }
+.tdp div small { display:block; margin-top:2px }
+.tdp strong { text-align:center; width:62px }
+.tdp button { width:40px; height:40px; font-size:21px; color:var(--blue) }
+.profiles, footer { display:grid; grid-template-columns:1fr 1fr; gap:6px }
+.profiles { grid-template-rows:22px 40px 40px }
+.profiles div { grid-column:1/-1; justify-content:space-between; padding:0 2px }
+.profiles [role=status] { color:var(--bad) }
+footer { grid-template-columns:1fr 1.8fr .85fr; grid-template-rows:39px auto; border-top:1px solid var(--line); padding-top:9px }
+footer small { grid-column:1/-1; text-align:center }
+button { justify-content:center; border-radius:12px; color:inherit; font:inherit; cursor:pointer; padding:0; gap:5px }
+button[aria-pressed=true] { color:var(--blue); background:var(--active); border-color:currentColor }
+button[aria-pressed=true]::after { content:'✓'; font-size:12px }
+footer button:first-child { background:linear-gradient(#226add,#154baf); color:white }
+button:disabled { opacity:.64; cursor:default }
+button:enabled:hover { border-color:var(--blue); box-shadow:0 2px 8px #479bff4a }
+button:focus-visible { outline:2px solid var(--blue); outline-offset:1px }
+@media (prefers-reduced-motion:no-preference) {
+  main { transform-origin:85% 100%; animation:reveal 190ms cubic-bezier(.18,.76,.2,1) }
+  main > * { animation:rise 165ms cubic-bezier(.15,.8,.25,1) backwards }
+  .sensors { animation-delay:25ms }
+  .tdp { animation-delay:50ms }
+  .profiles { animation-delay:75ms }
+  footer { animation-delay:100ms }
+  button { transition:transform 120ms ease-out, opacity 100ms }
+  button:enabled:hover { transform:translateY(-1px) }
+  button:enabled:active { transform:scale(.96) }
+}
+@keyframes reveal { from { opacity:0; transform:translateY(8px) scale(.96) } }
+@keyframes rise { from { opacity:0; transform:translateY(6px) } }
