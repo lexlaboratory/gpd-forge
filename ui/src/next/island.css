@@ -1,0 +1,19 @@
+body{font:600 13px 'Segoe UI',sans-serif;color:white;user-select:none;overflow:hidden}
+button{font:inherit;cursor:pointer;color:inherit;background:#10274dcc;border:1px solid #94ccff61;border-radius:22px;padding:5px 9px}
+button:hover,button:focus-visible{border-color:#94ecff}
+.orbit{display:grid;place-content:center;height:100vh}
+.wheel{position:relative;width:min(96vw,90vh);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,#17345df2 19%,#4885be 19.5%,#05132ae8 20%,#0c2348f0 48%,#3962a5 49%,#06152ee8 50%);box-shadow:inset 0 0 24px #409aff75,inset 0 1px 2px #c5ecff}
+.wheel button{position:absolute;transform:translate(-50%,-50%);display:grid;justify-items:center;align-content:center;gap:4px;width:23%;height:19%;padding:2px;background:linear-gradient(#34578cdd,#0c2549);font-size:clamp(10px,3.1vw,13px)}
+.wheel button[aria-pressed=true]{background:linear-gradient(#207fee,#0038a6);box-shadow:0 0 26px #43caff86;border-color:#87ddff;transform:translate(-50%,-50%) scale(1.09)}
+.wheel .hub{top:50%;left:50%;height:23%;border-radius:50%;background:#0c2240}
+.hint,.meter,.buddy{display:flex;align-items:center;justify-content:space-evenly}
+.hint{margin:5px auto 0;padding:5px 12px;background:#061931ed;border-radius:16px}
+.meter{height:calc(100vh - 4px);margin:1px;border:1px solid #a9d6ff80;background:linear-gradient(130deg,#173b67ed,#061228f4);border-radius:17px;padding-right:14px;cursor:move;font-variant-numeric:tabular-nums}
+.meter small{display:block;font-size:11px;color:#acceff}
+.meter b{font-size:18px;white-space:nowrap}
+.meter em{font:600 11px 'Segoe UI';color:#6efad8}
+.dismiss{position:absolute;right:3px;top:4px;font-size:16px;border:0;background:none;padding:4px}
+.buddy{flex-direction:column;height:100vh}
+.buddy canvas{width:86px;cursor:move}
+@media(prefers-reduced-motion:no-preference){.buddy canvas{animation:float 3s ease-in-out infinite alternate}.wheel{animation:rise .19s ease-out}.wheel button{transition:transform .13s ease-out}}
+@keyframes float{to{transform:translateY(-5px) rotate(-4deg)}}@keyframes rise{from{transform:scale(.84);opacity:0}}

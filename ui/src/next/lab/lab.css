@@ -1,0 +1,49 @@
+.forge-lab { container-type:inline-size; display:grid; gap:12px; font-variant-numeric:tabular-nums; color:var(--text); }
+.fgl-grid { display:grid; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+.forge-lab :where(section,.fgl-row,.fgl-action,div,label,select,input),.forge-endcard button { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.forge-lab section,.forge-endcard { background:var(--glass); border:1px solid var(--border); box-shadow:var(--depth); padding:clamp(14px,2.6cqw,28px); border-radius:22px; }
+.forge-lab section { display:grid; gap:14px; animation:fgl-in .24s var(--ease-out) both; }
+.forge-lab .fgl-focus { background:radial-gradient(ellipse at 95% 0%,var(--accent-soft),transparent 65%),var(--glass); }
+.forge-lab :where(h2,p,dl,dd,figure) { margin:0; }
+.forge-lab h2 { font-size:1.12rem; line-height:1.26; letter-spacing:-.03em; }
+.forge-lab :where(p,small,figcaption,dt),.forge-endcard span { color:var(--text-dim); font-size:.86rem; line-height:1.52; }
+.forge-lab :where(small,figcaption) { display:block; }
+.fgl-hero { display:block; font-size:clamp(1.68rem,5cqw,3rem); line-height:1.05; letter-spacing:-.055em; }
+.forge-lab :where(button,input:not([type=range]),select),.forge-endcard button { border:1px solid var(--border-bright); color:var(--text); background:var(--glass); font:inherit; min-height:42px; border-radius:13px; padding:7px 12px; }
+.forge-lab :where(button,select,input[type=range],summary),.forge-endcard button { cursor:pointer; }
+.forge-lab :where(button,select),.forge-endcard button { font-weight:620; transition:transform 160ms var(--ease-out); }
+.forge-lab select { text-overflow:ellipsis; }
+.forge-lab option { background:var(--bg); color:var(--text); }
+.forge-lab button[aria-pressed=true] { background:var(--accent-soft); border-color:var(--accent); }
+.forge-lab button.fgl-cta { background:linear-gradient(#2670ea,#1448b8); border-color:#5088ed; color:white; box-shadow:inset 0 1px #ffffff50,0 4px 16px #114db224; }
+.forge-lab button:disabled { opacity:.55; cursor:default; }
+.forge-lab button:enabled:active,.forge-endcard button:active { transform:scale(.97); }
+.forge-lab input[type=range] { width:100%; min-height:34px; margin:0; accent-color:var(--accent); }
+.forge-lab :where(label,.fgl-action) { display:grid; gap:8px; font-weight:540; }
+.fgl-row,.fgl-game,.forge-endcard { display:flex; align-items:center; gap:9px; }
+.fgl-row { flex-wrap:wrap; }
+.fgl-row > :is(select,h2,.fgl-action) { flex:1 1 140px; }
+.fgl-game { gap:16px; }
+.fgl-game .game-cover { width:clamp(64px,11cqw,116px); height:auto; aspect-ratio:4/5; border-radius:15px; }
+.fgl-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr)); gap:12px; }
+.fgl-stats div { border-top:1px solid var(--border); padding-top:9px; }
+.fgl-stats dd { font-size:1.25rem; font-weight:700; }
+.forge-lab figure svg { display:block; width:100%; overflow:visible; }
+.forge-lab figure polyline { stroke-dasharray:1; animation:fgl-line 700ms var(--ease-out); }
+.fgl-badge,.forge-lab details { border-top:1px solid var(--border); padding-top:12px; }
+.forge-lab summary { min-height:42px; }
+.fgl-meter,.fgl-battery { display:block; position:relative; overflow:hidden; border-radius:50px; background:var(--accent-soft); height:7px; margin:9px 0; }
+.fgl-battery { height:24px; margin:0; }
+:is(.fgl-meter,.fgl-battery)>i { display:block; height:100%; background:linear-gradient(90deg,#3269ef,#19bfb3); transform-origin:left; animation:fgl-grow .28s var(--ease-out); }
+.fgl-battery b { position:absolute; inset:0; background:repeating-linear-gradient(-45deg,#14275370 0 3px,#ffffff60 3px 6px); }
+.fgl-history { text-align:left; }
+.forge-endcard { position:fixed; bottom:20px; right:16px; width:min(360px,calc(100vw - 32px)); background:var(--bg-elev); padding:10px; z-index:54; animation:fgl-in .24s var(--ease-out); }
+.forge-endcard button:first-child { display:grid; text-align:left; flex:1; }
+@container (max-width:680px) { .fgl-grid { grid-template-columns:minmax(0,1fr); } }
+@media (hover:hover) and (pointer:fine) { .forge-lab button:enabled:hover,.forge-endcard button:hover { border-color:var(--accent); transform:translateY(-1px); } }
+@keyframes fgl-line { from { stroke-dashoffset:1; } }
+@keyframes fgl-grow { from { transform:scaleX(0); } }
+@keyframes fgl-in { from { opacity:0; transform:translateY(7px); } }
+@media(prefers-reduced-motion:reduce) {
+  .forge-lab *,.forge-endcard,.forge-endcard * { animation:none!important; transition:none!important; transform:none!important; }
+}

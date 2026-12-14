@@ -1,0 +1,13 @@
+.twin-device { min-width:0;width:100%; }
+.twin-stage { width:100%;aspect-ratio:1760 / 785;position:relative;isolation:isolate;container-type:inline-size }
+.twin-stage[data-drag=true] { cursor:grab;touch-action:none }
+.twin-stage[data-drag=true]:active { cursor:grabbing }
+.twin-art { position:absolute;inset:0;background:url(../../motion/win4.webp) center/contain no-repeat }
+.twin-art[data-render="3d"] { background:none }
+.twin-art canvas { width:100%;height:100%;display:block }
+.twin-art [data-console-plane] {
+  position:absolute;inset:0;pointer-events:none;
+  /* Same camera as the WebP fallback (11 degree vertical FOV, distance 541 mm). */
+  transform:perspective(231.17cqw) rotateY(-.098rad) rotateX(.14rad) rotateZ(-.014rad) translateZ(6.31cqw) scale(.94);
+}
+.twin-model-tools { display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px;color:var(--text-dim);font-size:var(--text-xs) }

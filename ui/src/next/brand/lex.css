@@ -1,0 +1,15 @@
+.forge-lexmark {
+  width:100%;height:100%;display:grid;place-items:center;position:relative;
+  touch-action:none;user-select:none;cursor:grab;isolation:isolate;overflow:hidden;
+}
+.forge-lexmark[data-drag="true"] { cursor:grabbing }
+.forge-lexmark:focus-visible { outline:none }
+.forge-lexmark:focus-visible::before { inset:11% 1%;border-radius:20px;outline:2px solid #9fdaff }
+.forge-lexmark::before,.forge-lexmark::after { content:"";position:absolute;inset:0;pointer-events:none;z-index:-1 }
+.forge-lexmark::before { background:radial-gradient(ellipse at center,#176aff4a,transparent 66%) }
+.forge-lexmark::after { inset:68% 9% 12%;background:radial-gradient(ellipse,#02115166 0%,#144bfa33 34%,transparent 69%);filter:blur(6px) }
+.forge-lexmark canvas,.forge-lexmark svg { position:absolute;display:block;pointer-events:none }
+.forge-lexmark canvas { inset:0;width:100%;height:100%;visibility:hidden }
+.forge-lexmark svg { width:91%;max-height:80%;transform:perspective(930px) var(--lex-turn,rotateY(-.42rad) rotateX(.19rad)) }
+.forge-lexmark[data-render="webgl"] canvas { visibility:visible }
+.forge-lexmark[data-render="webgl"] svg { visibility:hidden }

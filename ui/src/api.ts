@@ -51,6 +51,14 @@ async function json<T>(path: string, init?: RequestInit): Promise<T> {
         : `${init?.method ?? 'GET'} ${path} → ${res.status}`
     throw new Error(message)
   }
+  if(init?.method && init.method!=='GET'){
+    window.dispatchEvent(new CustomEvent('forge-mutated',{detail:path}))
+    if(location.pathname.endsWith('.html') && !location.pathname.endsWith('index.html')){
+      const channel=new BroadcastChannel('forge-mutated')
+      channel.postMessage(path)
+      channel.close()
+    }
+  }
   return res.json() as Promise<T>
 }
 

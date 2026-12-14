@@ -21,6 +21,10 @@ import { CrystalIcon } from './components/CrystalIcon'
 import { PowerPill } from './PowerPill'
 import { MotionPage } from './motion/MotionPage'
 import { useSmartTray } from './smart/state'
+import Studio, {useStudio} from './next/Studio'
+import {useRecorder} from './next/flight/recorder'
+import {RecapWatcher} from './next/lab/RecapWatcher'
+import {Runtime} from './next/Runtime'
 import { SwitchNotice } from './SwitchNotice'
 
 // Preserve the established shoulder-button order, including LB from Inicio to Alertas.
@@ -42,7 +46,12 @@ const GROUPS: { title: string; pages: PageId[] }[] = [
 export function App() {
   // Hash routing: deep-linkable, browser back/forward works, and a notification or hotkey can open
   // a specific section. Previously the hash was read once at boot and never written.
-  const [page, setPage] = useHashRoute<PageId>(PAGE_IDS, 'dashboard')
+  const [page, navigatePage] = useHashRoute<PageId>(PAGE_IDS, 'dashboard')
+  const {feature,open:studio}=useStudio()
+  const setPage=useCallback((p:PageId)=>{
+    if(new URLSearchParams(location.search).has('forge')) window.dispatchEvent(new CustomEvent('forge-next',{detail:''}))
+    navigatePage(p)
+  },[navigatePage])
   const shellRef = useRef<HTMLDivElement>(null)
   const pageRef = useRef<HTMLDivElement>(null)
   // Sets data-density on <html>; the tokens do the rest. Settings gets a manual override in the
@@ -195,6 +204,7 @@ export function App() {
       .finally(() => { picksInFlight.current -= 1 })
   }
   const shared: Shared = { tele: connected ? tele : null, active, pickMode }
+  useRecorder(shared.tele)
   useSmartTray(shared.tele, active, !!activeProfile?.active)
   useEffect(() => {
     let pending = 0
@@ -247,10 +257,10 @@ export function App() {
   }, [expanded])
   function navButton(id: PageId) {
     return <button key={id} type="button" className="forge-tab"
-        aria-current={page === id ? 'page' : undefined} data-testid={`nav-${id}`}
+        aria-current={!feature && page === id ? 'page' : undefined} data-testid={`nav-${id}`}
         onClick={() => {
           setExpanded(false)
-          if (page === id) pageRef.current?.focus()
+          if (page === id && !feature) pageRef.current?.focus()
           else setPage(id)
         }}>
       <CrystalIcon name={id === 'dashboard' ? 'home' : id} size={24} />
@@ -302,10 +312,14 @@ export function App() {
               {g.pages.map(navButton)}
             </div>
           ))}
+          <button className="st-entry" data-testid="studio" onClick={()=>{setExpanded(false);studio('studio')}}><CrystalIcon name="rocket" size={23}/> Estudio</button>
+          <button className="st-entry" data-testid="credits" onClick={()=>{setExpanded(false);studio('credits')}}><CrystalIcon name="bolt" size={23}/> Créditos · Lex Laboratory</button>
         </nav>
+        <Runtime tele={shared.tele} mode={active} navigate={p=>{if(PAGE_IDS.includes(p as PageId))setPage(p as PageId)}}/>
+        <RecapWatcher/>
         <SwitchNotice />
         {auto && <p role="alert" className="legacy-auto">El servicio anterior sigue en automático. Elige un perfil manual.</p>}
-        {group ? (
+        {feature ? null : group ? (
           <nav className="forge-context" aria-label={group.title}>
             <span>{group.title}</span>
             {group.pages.map(id => id === page
@@ -315,8 +329,8 @@ export function App() {
         ) : <h1 className="forge-sr">{ROUTES[page]}</h1>}
         <span className="forge-sr" data-testid="active-mode">{auto ? 'Auto' : 'Manual'}: {activeMode?.label}</span>
 
-        <div key={page} className="page" id="main-content" data-testid={`page-${page}`}
-             ref={pageRef} tabIndex={-1} aria-label={ROUTES[page]}>
+        <div key={feature||page} className="page" id="main-content" data-testid={`page-${feature||page}`}
+             ref={pageRef} tabIndex={-1} aria-label={feature?(feature==="credits"?"Créditos":"Estudio"):ROUTES[page]}>
           {!connected && (
             <DaemonOfflineBanner
               reason={lastError}
@@ -327,7 +341,8 @@ export function App() {
           {/* Scoped to the page body on purpose: the navigation, the live telemetry header and the
               offline banner must survive a panel blowing up, so the app degrades to "this section
               failed" instead of an empty window. */}
-          <ErrorBoundary resetKey={page}>
+          <ErrorBoundary resetKey={feature||page}>
+          {feature?<Studio feature={feature} open={studio} tele={shared.tele}/>:<>
           {page === 'dashboard'  && <DashboardPage {...shared} />}
           {page === 'motion'     && <MotionPage profile={active} />}
           {page === 'power'      && <PowerPage />}
@@ -341,6 +356,7 @@ export function App() {
           {page === 'system'     && <SystemPage tele={tele} />}
           {page === 'settings'   && <SettingsPage theme={theme} setTheme={setTheme} textScale={textScale} setTextScale={setTextScale} />}
           {page === 'alerts'     && <AlertsPage active={live} />}
+          </>}
           </ErrorBoundary>
         </div>
       </main>

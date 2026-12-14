@@ -25,8 +25,11 @@ const longKeepAlive: Plugin = {
   },
 }
 
+const changelog=readFileSync(resolve(__dirname,'../CHANGELOG.md'),'utf8')
+const released=changelog.split('\n').find(line=>line.startsWith('## ['+pkg.version+']'))?.match(/\d{4}-\d{2}-\d{2}/)?.[0]??''
+
 export default defineConfig({
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __FORGE_RELEASE__: JSON.stringify(released), __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [react(), longKeepAlive],
   // Rust build tools lock generated executables on Windows. Watching them can kill Vite.
   server: { port: 5188, strictPort: true, watch: { ignored: ['**/src-tauri/target/**'] } },
@@ -38,6 +41,8 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         overlay: resolve(__dirname, 'overlay.html'),
+        island: resolve(__dirname, 'island.html'),
+        link: resolve(__dirname, 'link.html'),
         peek: resolve(__dirname, 'peek.html'),
         notice: resolve(__dirname, 'notice.html'),
         tray: resolve(__dirname, 'tray.html'),

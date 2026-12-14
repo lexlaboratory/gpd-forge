@@ -106,10 +106,13 @@ pub fn listen(app: AppHandle) {
     thread::spawn(move || {
         let start = Instant::now();
         let mut chords: [Chord; 4] = Default::default();
+        let mut radial: [Chord; 4] = Default::default();
         let mut retry = [0u64; 4];
         loop {
             let now = start.elapsed().as_millis() as u64;
             let mut fire = false;
+            let mut wheel = false;
+            let mask = super::islands::CHORD.load(Ordering::Relaxed);
             for (i, chord) in chords.iter_mut().enumerate() {
                 if now < retry[i] {
                     continue;
@@ -119,11 +122,21 @@ pub fn listen(app: AppHandle) {
                 if unsafe { XInputGetState(i as u32, &mut state) } != 0 {
                     retry[i] = now + 2000;
                     *chord = Chord::default();
+                    radial[i] = Chord::default();
                     continue;
                 }
-                fire |= chord.update(state.buttons, now);
+                if mask == u16::MAX {
+                    radial[i] = Chord::default();
+                    *chord = Chord::default();
+                    continue;
+                }
+                let held = mask != 0 && state.buttons & mask == mask;
+                wheel |= radial[i].update(if held { 0x30 } else { 0 }, now);
+                fire |= chord.update(if held { 0 } else { state.buttons }, now);
             }
-            if fire {
+            if wheel {
+                super::islands::compass(app.clone());
+            } else if fire {
                 toggle(app.clone());
             }
             thread::sleep(Duration::from_millis(70));

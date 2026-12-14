@@ -1,0 +1,17 @@
+.shell .st-entry{border:1px solid var(--border);background:var(--glass);box-shadow:var(--depth);border-radius:14px;display:flex;align-items:center;gap:8px;color:var(--text);padding:8px 14px;grid-column:span 2;min-height:44px;cursor:pointer}
+.studio{min-width:0;color:var(--text);padding:0 1px 24px}
+.st-head,.st-group button{display:flex;align-items:center;gap:12px}
+.st-head{padding:4px 0 12px;flex-wrap:wrap}
+.st-head h1{font-size:1.45rem;margin:0;letter-spacing:-.04em}
+.st-head button:last-child{margin-left:auto;font-size:20px}
+.st-head :is(button,select),.st-group button,.desk :is(button,select,input:not([type=checkbox])){background:var(--glass);color:var(--text);border:1px solid var(--border);border-radius:13px;min-height:42px;padding:6px 12px;box-shadow:var(--depth);font:inherit;cursor:pointer}
+.st-head select{max-width:49%;font-weight:650}
+.st-head :is(option,optgroup),.desk option{background:var(--bg);color:var(--text)}
+.st-group>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.st-group h2{font-size:.9rem;color:var(--text-dim);margin:14px 2px 8px}
+.st-group button{border-radius:19px;text-align:left;font-weight:700;padding:15px 12px;transition:transform .17s ease-out,border-color .17s}
+.st-group button:hover,.desk button:hover,.shell .st-entry:hover{border-color:var(--accent);transform:translateY(-2px)}
+.st-group small{font-weight:450;color:var(--text-dim);display:block;margin-top:3px;line-height:1.4}
+@media(max-width:870px){.st-group>div{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.st-group>div{grid-template-columns:1fr}.st-head{gap:5px}.st-head :is(button,select){padding:6px 8px}}
+@media(prefers-reduced-motion:reduce){.st-group button{transition:none}.st-group button:hover{transform:none}}

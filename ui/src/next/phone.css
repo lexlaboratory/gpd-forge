@@ -1,0 +1,16 @@
+body{background:radial-gradient(circle at top right,#0a4079,transparent 70%),#030e21;color:white;min-height:100vh;font:500 16px system-ui}
+.phone{max-width:620px;padding:20px;margin:auto;overflow-wrap:anywhere}
+.phone header{display:flex;align-items:center;gap:6px;font-weight:800;flex-wrap:wrap}
+.phone header span{color:#70d5ff}
+.phone header strong{margin-left:auto;font-size:13px;color:#7dffdd}
+.phone button,.phone section,.phone .grid>div{border:1px solid #8db6ff4a;border-radius:20px;background:linear-gradient(125deg,#3264a659,#09234a88);padding:14px;color:white;font:inherit}
+.phone section{margin:16px 0}
+.phone b{font-size:38px;letter-spacing:-.05em}
+.phone .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(113px,100%),1fr));gap:6px;font-variant-numeric:tabular-nums}
+.phone .controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+.phone button{cursor:pointer;padding:12px}
+.phone button:disabled{opacity:.55}
+.phone small{display:block;color:#c3dafa;margin:5px 0}
+.phone [role=alert]{padding:14px;background:#6d282d;border-radius:14px}
+.phone h2{font-size:18px}
+.phone button:hover{border-color:#68daff}

@@ -175,6 +175,7 @@ export function useSmartTray(tele:Telemetry|null,mode:ModeId,game:boolean) {
       lastPoll=Date.now()
       void Promise.all([getGuardian().catch(()=>null),getTdp().catch(()=>null)]).then(([g,i])=>{
         guardian=g;info=i;pending=false;render()
+        if(!disposed)window.dispatchEvent(new CustomEvent('forge-power-sample',{detail:{guardian,info}}))
       })
     }
     refresh.current=render

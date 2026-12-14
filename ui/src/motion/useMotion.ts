@@ -25,7 +25,19 @@ function valid(s:Sample|null):s is Sample {
   return !!s && Math.abs(Date.now()-s.timestampMs)<1000 && [s.timestampMs,s.gx,s.gy,s.gz,s.ax,s.ay,s.az].every(Number.isFinite)
 }
 
-export function useMotion(profile:string, settings:Settings) {
+// Estimate tilt from gravity on the GPD before sending it to a paired viewer.
+// Gravity alone gives no heading. Ignore stale or strongly accelerated samples.
+export function phonePose(raw:unknown):number[] {
+  if(!raw || typeof raw!=='object') return []
+  const {ax,ay,az,timestampMs}=raw as Sample
+  if(![ax,ay,az,timestampMs].every(Number.isFinite) || Math.abs(Date.now()-timestampMs)>1000) return []
+  const g=Math.hypot(ax,ay,az)
+  if(g<.7 || g>1.3) return []
+  const tilt=(v:number)=>Math.max(-.78,Math.min(.78,Math.asin(v/g)))
+  return [tilt(-ay),tilt(ax),0]
+}
+
+export function useMotion(profile:string, settings:Settings, externalPose?:readonly number[]|null) {
   const stage = useRef<HTMLDivElement>(null)
   const [live,setLive] = useState(false)
   const [reduced,setReduced] = useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -40,6 +52,15 @@ export function useMotion(profile:string, settings:Settings) {
   const visible = useRef(false)
   const [active,setActive] = useState(false)
   const enabled = settings.enabled
+
+  useEffect(()=>{
+    if(!externalPose || reduced || externalPose.length!==3 || !externalPose.every(Number.isFinite)) return
+    const [x,y,z]=externalPose
+    const bound=(angle:number,limit:number)=>Math.max(-limit,Math.min(angle,limit))
+    pose.current=[bound(x,.78),bound(y,1.13),bound(z,.36)]
+    target.current=[...pose.current]
+    repaint.current()
+  },[externalPose,reduced])
 
   useEffect(()=>{
     config.current=settings

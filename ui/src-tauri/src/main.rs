@@ -26,6 +26,10 @@ use tauri::{Manager, WindowEvent};
 mod desktop;
 #[cfg(windows)]
 mod input;
+mod islands;
+mod link;
+#[cfg(windows)]
+mod load;
 mod motion;
 #[cfg(windows)]
 mod notice;
@@ -195,6 +199,8 @@ fn shown(window: &tauri::WebviewWindow) -> bool {
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            islands::island,
+            link::forge_link,
             smart_tray::smart_icon,
             motion::motion_sample,
             #[cfg(windows)]
@@ -281,6 +287,10 @@ fn main() {
                 input::listen(app.handle().clone());
             }
 
+            #[cfg(windows)]
+            islands::listen(app.handle().clone());
+            #[cfg(windows)]
+            load::listen(app.handle().clone());
             smart_tray::watch(app.handle().clone());
             let tray = TrayIconBuilder::with_id(smart_tray::ID)
                 .icon(app.default_window_icon().expect("bundled icon").clone());

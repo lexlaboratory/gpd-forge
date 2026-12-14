@@ -169,7 +169,7 @@ use stream::read;
 
 #[tauri::command]
 pub async fn motion_sample(window: tauri::WebviewWindow) -> Option<Sample> {
-    if window.label() != "main" || !super::shown(&window) {
+    if window.label() != "main" || (!super::shown(&window) && !super::link::paired()) {
         return None;
     }
     #[cfg(windows)]

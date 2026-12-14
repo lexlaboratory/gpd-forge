@@ -83,6 +83,7 @@ function outline(inset:number) {
 
 export function createConsole(canvas: HTMLCanvasElement, context: WebGL2RenderingContext) {
   const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
+  const overlay = canvas.parentElement?.querySelector<HTMLElement>('[data-console-plane]')
   const scene = new Scene()
   const camera = new PerspectiveCamera(11, 2, 1, 2000)
   const shell = new Group()
@@ -297,6 +298,14 @@ export function createConsole(canvas: HTMLCanvasElement, context: WebGL2Renderin
       camera.position.z=Math.max(541+63*tilt+946*Math.abs(Math.sin(z)),(1214+84*tilt)/camera.aspect)
       camera.updateProjectionMatrix()
       shell.rotation.set(-.14+x,-.098+y,.014+z,'YXZ')
+      // Project an optional instrument layer onto the display plane. The overlay is
+      // 220 mm wide in local units, with screen Y pointing down instead of up.
+      if(overlay && width && height) {
+        const focal = height / (2*Math.tan(camera.fov*Math.PI/360))
+        const scale = focal / camera.position.z
+        const rotation = shell.rotation
+        overlay.style.transform = `perspective(${focal}px) rotateY(${rotation.y}rad) rotateX(${-rotation.x}rad) rotateZ(${-rotation.z}rad) translateZ(${scale*14.76}px) scale(${scale*220/width})`
+      }
       renderer.render(scene,camera)
     },
     dispose() {
