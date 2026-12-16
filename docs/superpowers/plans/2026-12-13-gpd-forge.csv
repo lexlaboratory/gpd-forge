@@ -1,0 +1,16 @@
+ID;Escenario;Estado;Fecha_hora_zona;Version;Condiciones;Esperado;Observado;Frecuencia;Evidencia;Prioridad;Siguiente_accion
+F0-01;Base y respaldos;PENDIENTE;;;;;;;;;
+F0-02;Reposo;PENDIENTE;;;;;;;;;
+F1-01;Cuota y captura;PENDIENTE;;;;;;;;;
+F1-02;Cronología;PENDIENTE;;;;;;;;;
+F2-01;Calidad y seguridad;PENDIENTE;;;;;;;;;
+F2-02;Fallos simulados;PENDIENTE;;;;;;;;;
+F2-03;Instalador;PENDIENTE;;;;;;;;;
+F3-01;Transiciones;PENDIENTE;;;;;;;;;
+F3-02;Alimentación y control;PENDIENTE;;;;;;;;;
+F3-03;Gatillos;PENDIENTE;;;;;;;;;
+F4-01;Vista tamaño estado;PENDIENTE;;;;;;;;;
+F5-01;Paridad;PENDIENTE;;;;;;;;;
+F5-02;Juego por corrida;PENDIENTE;;;;;;;;;
+F5-03;Restauración y 24 h;PENDIENTE;;;;;;;;;
+F6-01;Priorización;PENDIENTE;;;;;;;;;
